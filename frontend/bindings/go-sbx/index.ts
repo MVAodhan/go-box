@@ -7,9 +7,16 @@ export {
 };
 
 export type {
+    AppSettings,
+    BoxInfo,
     CreateRequest,
     DashboardState,
+    Health,
+    LogView,
+    Operation,
+    RunView,
+    SSHInfo,
     SandboxDetail,
     SandboxView,
-    StartDirInfo
+    SnapshotView
 } from "./models.js";

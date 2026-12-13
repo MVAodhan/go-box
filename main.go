@@ -3,11 +3,13 @@ package main
 import (
 	"embed"
 	"log"
+	"os"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
-	"go-sbx/internal/sbx"
+	"go-sbx/internal/keychain"
 	"go-sbx/internal/store"
+	"go-sbx/internal/upstash"
 )
 
 // Wails uses Go's `embed` package to embed the frontend files into the binary.
@@ -21,22 +23,26 @@ var assets embed.FS
 func main() {
 	dbPath, err := store.DefaultPath()
 	if err != nil {
-		log.Fatalf("go-sbx: cannot resolve database path: %v", err)
+		log.Fatal(err)
 	}
 	st, err := store.New(dbPath)
 	if err != nil {
-		log.Fatalf("go-sbx: cannot open database %s: %v", dbPath, err)
+		log.Fatal(err)
 	}
 	defer st.Close()
 
-	sandboxSvc := NewSandboxService(st, &sbx.Runner{})
-	if info := sandboxSvc.StartDirInfo(); info.Note != "" {
-		log.Print(info.Note)
+	// Key precedence: environment variable first, macOS keychain second.
+	var cfg upstash.Config
+	if os.Getenv(upstash.EnvAPIKey) == "" {
+		if k, err := keychain.Lookup(); err == nil && k != "" {
+			cfg.APIKey = k
+		}
 	}
+	sandboxSvc := NewSandboxService(st, upstash.NewClient(cfg))
 
 	app := application.New(application.Options{
-		Name:        "go-sbx",
-		Description: "Orchestrate local Docker Sandboxes",
+		Name:        "Go Box",
+		Description: "Orchestrate cloud sandboxes on Upstash Box",
 		Services: []application.Service{
 			application.NewService(sandboxSvc),
 		},
@@ -48,9 +54,10 @@ func main() {
 		},
 	})
 	sandboxSvc.bind(app)
+	sandboxSvc.start()
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "go-sbx",
+		Title:  "Go Box",
 		Width:  1100,
 		Height: 720,
 		Mac: application.MacWindow{
@@ -61,11 +68,6 @@ func main() {
 		BackgroundColour: application.NewRGB(6, 7, 15),
 		URL:              "/",
 	})
-
-	// Background polling keeps the merged view fresh; changes are pushed to
-	// the frontend via the "sandboxes:changed" event. The frontend bootstraps
-	// with an explicit Dashboard() call on mount.
-	sandboxSvc.startReconcileLoop()
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)

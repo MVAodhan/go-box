@@ -1,0 +1,42 @@
+[
+  {
+    "id": "box-123",
+    "name": "demo-agent",
+    "labels": [
+      "beta"
+    ],
+    "size": "small",
+    "keep_alive": false,
+    "model": "anthropic/claude-sonnet-4-5",
+    "agent": "claude-code",
+    "runtime": "node",
+    "status": "running",
+    "network_policy": {
+      "mode": "allow-all"
+    },
+    "total_input_tokens": 15234,
+    "total_output_tokens": 8210,
+    "total_prompts": 12,
+    "total_cpu_ns": 45000000000,
+    "total_compute_cost_usd": 0.0142,
+    "total_token_cost_usd": 0.0311,
+    "last_activity_at": 1767225600,
+    "created_at": 1767139200,
+    "updated_at": 1767225600
+  },
+  {
+    "id": "box-456",
+    "runtime": "python",
+    "size": "medium",
+    "keep_alive": true,
+    "status": "paused",
+    "network_policy": {
+      "mode": "custom",
+      "allowed_domains": [
+        "api.github.com"
+      ]
+    },
+    "created_at": 1766966400,
+    "updated_at": 1767052800
+  }
+]

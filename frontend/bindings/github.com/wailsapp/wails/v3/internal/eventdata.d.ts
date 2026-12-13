@@ -8,15 +8,13 @@ import type { Events } from "@wailsio/runtime";
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore: Unused imports
 import type * as main$0 from "../../../../../go-sbx/models.js";
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
-import type * as store$0 from "../../../../../go-sbx/internal/store/models.js";
 
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
-            "operation:updated": store$0.Operation;
+            "operation:updated": main$0.Operation;
             "sandboxes:changed": main$0.DashboardState;
+            "snapshots:changed": main$0.SnapshotView[] | null;
         }
     }
 }

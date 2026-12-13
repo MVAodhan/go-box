@@ -1,47 +1,69 @@
-// Package terminal opens the system terminal so agent sessions attach outside
-// the app. Design decision (plan.md M2a): the app orchestrates creation and
-// tracks errors in-process; the interactive session lives in a real terminal
-// window where TUIs behave natively.
-//
-// macOS only for now, via AppleScript/osascript. Windows/Linux launchers are
-// out of current scope.
+// Package terminal opens interactive SSH sessions to Upstash Boxes in the
+// user's macOS Terminal.app. It is intentionally tiny: build the command,
+// check the key exists, hand off to osascript.
 package terminal
 
 import (
-	"context"
 	"fmt"
+	"os"
 	"os/exec"
-	"runtime"
+	"path/filepath"
 	"strings"
-	"time"
 )
 
-// spawnTimeout caps the handoff to the terminal app; opening a window is fast
-// and never waits for the command itself to finish.
-const spawnTimeout = 15 * time.Second
+// KeyPath is the conventional location of the registered SSH private key.
+const KeyPath = "~/.ssh/upstash_box"
 
-// OpenInTerminal opens a new Terminal.app window running command and activates
-// Terminal. It returns once the window has been handed off, not when command
-// finishes. Callers should restrict interpolated values to safe character sets
-// (sandbox names are [A-Za-z0-9.-]); command is additionally escaped for the
-// AppleScript string literal.
-func OpenInTerminal(ctx context.Context, command string) error {
-	if runtime.GOOS != "darwin" {
-		return fmt.Errorf("opening terminals is only supported on macOS (got %s)", runtime.GOOS)
-	}
-	script := "tell application \"Terminal\"\nactivate\ndo script " + appleQuote(command) + "\nend tell"
+// Command builds the SSH attach command for a box on the given host.
+func Command(host, boxID string) string {
+	return fmt.Sprintf("ssh -i %s %s@%s", KeyPath, boxID, host)
+}
 
-	ctx, cancel := context.WithTimeout(ctx, spawnTimeout)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "osascript", "-e", script).CombinedOutput()
+// KeyMissing reports whether the SSH private key file does not exist yet.
+func KeyMissing() bool {
+	path, err := expandHome(KeyPath)
 	if err != nil {
-		return fmt.Errorf("open terminal: %w (%s)", err, strings.TrimSpace(string(out)))
+		return true
+	}
+	_, err = os.Stat(path)
+	return err != nil
+}
+
+// Open runs the SSH attach command for a box in Terminal.app via osascript.
+// It returns a remediation error when the SSH key is missing.
+func Open(host, boxID string) error {
+	if KeyMissing() {
+		return fmt.Errorf(
+			"SSH key %s not found — register a public key in the Upstash Console and save the private key there",
+			KeyPath,
+		)
+	}
+	cmd := Command(host, boxID)
+	script := fmt.Sprintf(
+		"tell application \"Terminal\"\nactivate\ndo script \"%s\"\nend tell",
+		escapeAppleScript(cmd),
+	)
+	out, err := exec.Command("osascript", "-e", script).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("terminal: opening Terminal.app: %w (%s)", err, strings.TrimSpace(string(out)))
 	}
 	return nil
 }
 
-// appleQuote escapes s for embedding in an AppleScript double-quoted string.
-func appleQuote(s string) string {
-	replacer := strings.NewReplacer(`\`, `\\`, `"`, `\"`)
-	return `"` + replacer.Replace(s) + `"`
+// escapeAppleScript escapes double quotes for embedding in an AppleScript
+// string literal.
+func escapeAppleScript(s string) string {
+	return strings.ReplaceAll(s, `"`, `\"`)
+}
+
+// expandHome resolves a leading ~ to the user's home directory.
+func expandHome(p string) (string, error) {
+	if !strings.HasPrefix(p, "~/") {
+		return p, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, p[2:]), nil
 }

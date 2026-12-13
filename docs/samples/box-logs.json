@@ -1,0 +1,22 @@
+{
+  "logs": [
+    {
+      "timestamp": 1767225600,
+      "level": "info",
+      "source": "system",
+      "message": "box provisioned"
+    },
+    {
+      "timestamp": 1767225610,
+      "level": "info",
+      "source": "agent",
+      "message": "claude-code session started"
+    },
+    {
+      "timestamp": 1767225700,
+      "level": "warn",
+      "source": "user",
+      "message": "idle timeout approaching; box will auto-pause unless keepAlive is set"
+    }
+  ]
+}

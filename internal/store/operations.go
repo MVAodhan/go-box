@@ -1,92 +1,91 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"time"
 )
 
-// Operation is one lifecycle attempt against a sandbox (create, start, stop,
-// remove, exec, prune). Status is running | succeeded | failed.
-type Operation struct {
-	ID          int64  `json:"id"`
-	SandboxName string `json:"sandboxName"`
-	Op          string `json:"op"`
-	Status      string `json:"status"`
-	Detail      string `json:"detail"`
-	StartedAt   string `json:"startedAt"`
-	FinishedAt  string `json:"finishedAt"`
+// Operation statuses recorded in the operations table.
+const (
+	OpStatusRunning = "running"
+	OpStatusSuccess = "success"
+	OpStatusError   = "error"
+)
+
+// defaultRecentLimit caps RecentOperations when the caller passes a
+// non-positive limit.
+const defaultRecentLimit = 50
+
+// OperationRecord is one lifecycle attempt against a box, kept for the
+// Activity tab and per-box history.
+type OperationRecord struct {
+	ID         int64
+	BoxID      string
+	BoxName    string
+	Op         string
+	Status     string
+	Detail     string
+	StartedAt  string
+	FinishedAt string
 }
 
-func nowRFC3339() string { return time.Now().UTC().Format(time.RFC3339) }
-
-// StartOperation records a running operation and returns its id.
-func (s *Store) StartOperation(sandboxName, op string) (int64, error) {
-	res, err := s.db.Exec(
-		`INSERT INTO operations (sandbox_name, op, status, started_at) VALUES (?, ?, 'running', ?)`,
-		sandboxName, op, nowRFC3339(),
-	)
+// StartOperation logs the beginning of an operation and returns its ID.
+// boxID may be empty for operations not tied to a specific box (e.g. prune).
+func (s *Store) StartOperation(ctx context.Context, boxID, boxName, op string) (int64, error) {
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO operations (box_id, box_name, op, status, detail, started_at)
+		 VALUES (?, ?, ?, ?, '', ?)`,
+		boxID, boxName, op, OpStatusRunning, time.Now().UTC().Format(time.RFC3339))
 	if err != nil {
-		return 0, fmt.Errorf("start operation %s/%s: %w", sandboxName, op, err)
+		return 0, fmt.Errorf("store: starting operation %s: %w", op, err)
 	}
 	id, err := res.LastInsertId()
 	if err != nil {
-		return 0, fmt.Errorf("operation insert id: %w", err)
+		return 0, fmt.Errorf("store: reading operation id: %w", err)
 	}
 	return id, nil
 }
 
-// FinishOperation marks an operation succeeded or failed with an optional detail.
-func (s *Store) FinishOperation(id int64, status, detail string) error {
-	if _, err := s.db.Exec(
+// FinishOperation closes out an operation started by StartOperation. It fails
+// with sql.ErrNoRows (wrapped) when no such operation exists.
+func (s *Store) FinishOperation(ctx context.Context, id int64, status, detail string) error {
+	res, err := s.db.ExecContext(ctx,
 		`UPDATE operations SET status = ?, detail = ?, finished_at = ? WHERE id = ?`,
-		status, detail, nowRFC3339(), id,
-	); err != nil {
-		return fmt.Errorf("finish operation %d: %w", id, err)
+		status, detail, time.Now().UTC().Format(time.RFC3339), id)
+	if err != nil {
+		return fmt.Errorf("store: finishing operation %d: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("store: finishing operation %d: %w", id, sql.ErrNoRows)
 	}
 	return nil
 }
 
-const operationColumns = `id, sandbox_name, op, status, COALESCE(detail, ''), started_at, COALESCE(finished_at, '')`
-
-func scanOperation(rows *sql.Rows) (Operation, error) {
-	var o Operation
-	err := rows.Scan(&o.ID, &o.SandboxName, &o.Op, &o.Status, &o.Detail, &o.StartedAt, &o.FinishedAt)
-	return o, err
-}
-
-// Operation fetches one operation row. Returns sql.ErrNoRows when unknown.
-func (s *Store) Operation(id int64) (Operation, error) {
-	rows, err := s.db.Query(`SELECT `+operationColumns+` FROM operations WHERE id = ?`, id)
+// RecentOperations returns the most recent operations, newest first.
+func (s *Store) RecentOperations(ctx context.Context, limit int) ([]OperationRecord, error) {
+	if limit <= 0 {
+		limit = defaultRecentLimit
+	}
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT id, box_id, box_name, op, status, detail, started_at, finished_at
+		 FROM operations ORDER BY id DESC LIMIT ?`, limit)
 	if err != nil {
-		return Operation{}, fmt.Errorf("get operation %d: %w", id, err)
+		return nil, fmt.Errorf("store: querying operations: %w", err)
 	}
 	defer rows.Close()
-	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return Operation{}, err
-		}
-		return Operation{}, sql.ErrNoRows
-	}
-	return scanOperation(rows)
-}
-
-// RecentOperations returns the newest operations, most recent first.
-func (s *Store) RecentOperations(limit int) ([]Operation, error) {
-	rows, err := s.db.Query(
-		`SELECT `+operationColumns+` FROM operations ORDER BY id DESC LIMIT ?`, limit,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("list operations: %w", err)
-	}
-	defer rows.Close()
-	var out []Operation
+	var out []OperationRecord
 	for rows.Next() {
-		o, err := scanOperation(rows)
-		if err != nil {
-			return nil, fmt.Errorf("scan operation: %w", err)
+		var r OperationRecord
+		if err := rows.Scan(&r.ID, &r.BoxID, &r.BoxName, &r.Op, &r.Status,
+			&r.Detail, &r.StartedAt, &r.FinishedAt); err != nil {
+			return nil, fmt.Errorf("store: scanning operation row: %w", err)
 		}
-		out = append(out, o)
+		out = append(out, r)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: iterating operation rows: %w", err)
+	}
+	return out, nil
 }

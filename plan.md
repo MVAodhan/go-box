@@ -1,399 +1,480 @@
-# go-sbx — Sandbox Orchestrator Plan
+# Go Box — Upstash Box Orchestrator Plan
 
-A desktop app (Wails v3 + React/TS) that orchestrates **local Docker Sandboxes** via the
-`sbx` CLI, with **SQLite** (`mattn/go-sqlite3`) for app metadata, preferences, and an
-operation history. Start small: a read-only dashboard first, then lifecycle control,
-then quality-of-life features.
+A desktop app (Wails v3 + React/TS) for orchestrating **cloud sandboxes on Upstash Box**,
+with **SQLite** (`mattn/go-sqlite3`) for app-side metadata, settings, and an operation
+history. There are **no local sandboxes** — every sandbox is an isolated cloud container
+managed via the Upstash Box API.
 
 References:
+- Upstash Box Quickstart: https://upstash.com/docs/box/overall/quickstart
+- Upstash Box Basics: https://upstash.com/docs/box/overall/how-it-works
 - Wails v3 first app: https://wails.io/quick-start/first-app/
-- Docker Sandboxes: https://docs.docker.com/ai/sandboxes/
 
 ---
 
 ## 1. Scope
 
 **In scope (this project):**
-- Orchestration GUI only: list, inspect, create, start, stop, remove local sandboxes.
-- Persist app-side metadata in SQLite: notes, tags, pins, settings, operation log,
-  last-known state cache.
-- Keep the UI in sync with `sandboxd` via polling + Wails events.
+- Orchestration GUI for **cloud Upstash Boxes**: list, inspect, create, pause, resume,
+  and delete boxes (plus snapshots in a later milestone).
+- Persist app-side metadata in SQLite: display name, notes, tags, pins, settings,
+  operation history, and a last-known runtime state cache.
+- Keep the UI in sync with Upstash Box via polling + Wails events.
+- Interactive shell handoff: open SSH in the user's terminal
+  (`ssh -i ~/.ssh/upstash_box <box-id>@us-east-1.box.upstash.com`) or copy the SSH command.
 
 **Out of scope (explicitly deferred):**
-- Cloud sandboxes (`sbx --cloud …`) — local only.
-- In-app interactive agent sessions (chat/terminal panes). Instead, create/start
-  opens the agent session in a new system terminal window by default (see M2);
-  copy-to-attach-command remains available.
-- MCP gateway, secrets, policy editing, kits/templates authoring, GPU passthrough.
-- Running or configuring the agents themselves — we orchestrate sandboxes, not agents.
-- Automated test code — verification is manual and user-driven (see section 6).
+- Local sandboxes or local host directory bind-mounts (Upstash Box is cloud-only;
+  local workspace pickers do not apply).
+- In-app interactive agent chat or embedded terminal panes.
+- Automated test code — verification is manual and user-driven (see section 7).
 
 **Source-of-truth split (core design rule):**
-- `sbx` / `sandboxd` owns **runtime truth** (existence, state, ports, mounts).
-- SQLite owns **app truth** (notes, tags, pins, settings, history) and a *cache* of
-  runtime state. Never treat the DB as authoritative for whether a sandbox exists.
-- Reconcile on every poll: sandboxes seen in `sbx ls` are upserted; DB rows not seen
-  are marked `missing` (kept for history/notes, flagged in UI), not silently deleted.
+- **Upstash Box** owns **runtime truth** (box ID, name, status, runtime, size, agent,
+  keep-alive, timestamps, runs/logs).
+- **SQLite** owns **app truth** (display name, notes, tags, pins, settings, operation
+  history) and a *cache* of runtime state. Never treat SQLite as authoritative for
+  whether a box exists.
+- Reconcile on every poll: boxes returned by Upstash are upserted (keyed by box `id`);
+  DB rows no longer returned are marked `deleted`/`missing` (kept for history/notes,
+  flagged in UI), not silently purged.
+- **No secrets in SQLite.** `UPSTASH_BOX_API_KEY` (and any model provider keys) stay in
+  environment variables or OS-level secret storage, never in the SQLite database.
 
 ---
 
 ## 2. Prerequisites
 
-### Required for everyone — app users and developers alike
+### Required to use the app
+1. **Upstash account & Box API key:** create a key (`box_…`) in the Upstash Console
+   per https://upstash.com/docs/box/overall/quickstart.
+2. **Environment variable:** export `UPSTASH_BOX_API_KEY=box_…` before launching the app
+   (never persisted in SQLite). Packaged macOS apps do not inherit shell exports: run the
+   `.app`'s inner executable from an exporting terminal, or use
+   `launchctl setenv UPSTASH_BOX_API_KEY 'box_…'` for session-wide visibility.
+   Alternatively save the key once via Settings → Box API key (macOS keychain,
+   `internal/keychain`); env vars take precedence over the stored value.
+3. **SSH key for interactive terminals:** set up an SSH key pair and register the public
+   key in the Upstash Console, saving the private key at **`~/.ssh/upstash_box`**.
+   The app connects with:
+   ```sh
+   ssh -i ~/.ssh/upstash_box <box-id>@us-east-1.box.upstash.com
+   ```
 
-Hard prerequisites. The app orchestrates *existing* local sandboxes; it does not
-install or authenticate anything on the user's behalf.
+When `UPSTASH_BOX_API_KEY` is missing or invalid, the app surfaces a clear
+"Environment not ready" banner with remediation instructions instead of failing silently.
 
-1. **Docker Sandboxes installed** per the official guide:
-   https://docs.docker.com/ai/sandboxes/install/ — covers OS requirements
-   (macOS Sonoma 14+, Apple silicon) and installing the `sbx` CLI
-   (e.g. `brew install docker/tap/sbx`). Per that guide, Docker Desktop/Engine is
-   **not** required for local sandboxes.
-2. **CLI verified:** `sbx version` works.
-3. **Signed in:** `sbx login` completed (browser OAuth). Verify with `sbx ls`.
+### Required for working on the code
 
-The app checks these at startup (Health probe) and, when any are missing, shows an
-"environment not ready" banner listing the exact remediation steps above.
-
-### Additionally required for working on the code
-
-Verified on the dev machine (2026-12-09):
-
-| Requirement | Version found | Notes |
-| --- | --- | --- |
-| Go | 1.27.3 darwin/arm64 | `go.mod` targets 1.26+ |
-| Wails v3 CLI (`wails3`) | v3.1.0 | `wails` (v2.11.0) is also installed; **use `wails3`** |
-| `mattn/go-sqlite3` | v1.14.53 | Already in `go.mod` (indirect via Wails; promote to direct) |
-| Node / npm | v26.13.1 / 11.20.0 | Frontend toolchain (Vite 8, React 18, TS 5) |
-| C compiler (clang) | macOS toolchain | `go-sqlite3` requires CGO |
-| sqlite3 CLI | 3.51.0 | Optional, for inspecting the app DB |
-
-Notes:
-- `wails3 dev` / `wails3 build` drive the existing `Taskfile.yml`; a standalone `task`
-  CLI is not installed and is not required for the wails3 workflow.
-- Observed failure mode when not signed in / keychain inaccessible:
-  `docker login service unavailable … (-50)` (seen from a sandboxed shell). The app
-  must detect and surface auth/runtime problems as a first-class "environment not
-  ready" state, not a generic error toast.
-- Document all of this in `README.md` (M0 task), including the user prerequisites.
+| Requirement | Notes |
+| --- | --- |
+| Go 1.26+ | Developed against Go 1.27 (darwin/arm64) |
+| Wails v3 CLI (`wails3`) | Developed against v3.1.0; note bare `wails` may be v2 |
+| `mattn/go-sqlite3` | Direct dependency in `go.mod` (already retained) |
+| Node / npm | Frontend toolchain (Vite, React 18, TypeScript 5) |
+| C compiler (clang) | `go-sqlite3` requires CGO |
+| `sqlite3` CLI | Optional, for inspecting the app DB |
 
 ---
 
-## 3. Project state
+## 3. Upstash Box domain mapping
 
-Started from a generated Wails v3 scaffold; module renamed `changeme` → `go-sbx` in M0.
-Current structure:
+Key concepts from Upstash Box docs. Wire JSON was verified during M1a recon
+against the `@upstash/box` SDK source; sanitized samples live in `docs/samples/`.
+Notable corrections found during recon: auth uses the **`X-Box-Api-Key` header**
+(not Bearer), and all timestamps are Unix seconds.
 
-- `main.go` — app entry; wires store + SandboxService + reconcile loop.
-- `sandboxservice.go` — Wails-bound service (`Dashboard`/`GetSandbox`), typed events,
-  change-detected publishing.
-- `internal/sbx/` — CLI adapter (`List`/`Inspect`/`Health`) built against real
-  sbx v0.55.0 output; always `--no-input`, context timeouts, classified errors.
-- `internal/store/` — SQLite store, forward migrations (0001 init, 0002 not-null
-  rebuild), reconcile with missing-marking, settings.
-- `frontend/` — React 18 + TypeScript + Vite; read-only dashboard (M1).
-- `docs/samples/` — captured `sbx ls`/`inspect` JSON reference output.
+- **Box statuses:** `creating`, `idle`, `running`, `paused`, `error`, `deleted`.
+  - Note: boxes auto-pause when idle (1h free / 6h paid) unless `keepAlive: true`.
+  - `keepAlive` boxes do not support pause/resume.
+- **Runtimes:** `node`, `python`, `golang`, `ruby`, `rust` (plus `-alpine` variants).
+- **Sizes:** `small` (2 vCPU / 4 GB / 10 GB), `medium` (4 vCPU / 8 GB / 20 GB),
+  `large` (8 vCPU / 16 GB / 30 GB).
+- **Built-in agent harnesses:** `claude-code`, `codex`, `opencode`, `cursor`,
+  `antigravity` (plus custom agents).
+- **Core lifecycle verbs:**
+  - `List` / `Get` / `GetByName` / `GetStatus`
+  - `Create` (runtime, size, optional name, optional agent, optional `keepAlive`, optional `initCommand`)
+  - `Pause` (maps to UI **Stop** / **Pause** action; disabled when `keepAlive` is true)
+  - `Resume` (maps to UI **Start** / **Resume** action)
+  - `Delete` (destructive; always behind typed-name confirmation in UI)
+  - `Logs` / `ListRuns` (for detail inspection)
+  - `Snapshot` / `FromSnapshot` (M4)
+- **Terminal attach:** `ssh -i ~/.ssh/upstash_box <box-id>@us-east-1.box.upstash.com`
+  (requires the user's SSH key at `~/.ssh/upstash_box`; copy command or open in
+  macOS Terminal.app).
 
 ---
 
-## 4. Architecture
+## 4. Code structure & human-reviewability guidelines
+
+**Core goal:** every file and milestone must be small, modular, and easy for a human
+reviewer to read top-to-bottom in a few minutes before accepting.
+
+### Rules for any agent working in this repo
+1. **Small, single-responsibility files (~80–200 lines target).** Never grow a
+   monolithic `sandboxservice.go` or `App.tsx`. Split by domain concern as shown in the
+   target layout below.
+2. **One cohesive slice per milestone.** Finish and hand off one small milestone at a
+   time — do not bundle unrelated refactors or future milestones together.
+3. **Clear boundaries and explicit data flow.**
+   - HTTP/API logic lives *only* in `internal/upstash/` (never in Wails service handlers).
+   - SQL lives *only* in `internal/store/` (never in service handlers).
+   - Wails service files (`service_*.go`) stay thin coordinators: validate input →
+     call engine/store → emit event.
+4. **Shallow, linear functions.** Validate early with guard clauses, avoid deeply nested
+   closures, and give helper functions self-explanatory names.
+5. **Concise boundary comments.** Document package purpose, exported types, and
+   non-obvious constraints (like `keepAlive` disabling pause/resume); skip comments that
+   restate the code.
+6. **End every milestone with a Reviewer's Guide:**
+   - **Files changed** (1-line purpose per file).
+   - **How it flows** (3–5 bullet walkthrough of the runtime path).
+   - **Manual verification checklist** (numbered steps to run and click).
+
+### Architecture
 
 ```mermaid
 graph TD
-    UI[React UI frontend/src] -->|type-safe bindings| SVC[SandboxService Wails-bound Go]
-    SVC --> STORE[internal/store SQLite go-sqlite3 WAL]
-    SVC --> ADAPTER[internal/sbx CLI adapter]
-    ADAPTER -->|exec.CommandContext --no-input --format json| SBX[sbx CLI]
-    SBX --> DAEMON[sandboxd local sandbox runtime]
-    SVC -->|poll every 5s + after mutations| ADAPTER
-    SVC -->|Event.Emit sandboxes:changed / operation:updated| UI
-    STORE --> DB[(go-sbx.db)]
+    UI[React UI frontend/src] -->|Wails bindings| SVC[SandboxService service_*.go]
+    SVC --> STORE[internal/store SQLite WAL]
+    SVC --> CLIENT[internal/upstash HTTP Client]
+    CLIENT -->|HTTPS + X-Box-Api-Key header| API[Upstash Box API]
+    SVC -->|poll + after mutations| CLIENT
+    SVC -->|Events: sandboxes:changed / operation:updated| UI
+    STORE --> DB[(~/.gobox.db)]
 ```
 
-Layers:
-1. **`internal/sbx`** — thin, isolated adapter over the CLI. One function per verb,
-   always passes `--no-input` (never hang on a prompt), `--no-progress` where supported,
-   `--format json` where supported. Owns timeouts, exit-code mapping, and error
-   classification (`daemon-down`, `not-logged-in`, `not-found`, `timeout`, `cli-error`).
-   Defined as an interface to keep the service layer decoupled from CLI details.
-2. **`internal/store`** — SQLite access. Embedded SQL migrations, WAL mode,
-   single connection pool (SQLite = single writer; keep it simple). DB path:
-   `os.UserConfigDir()/go-sbx/go-sbx.db` (override with `GO_SBX_DB` for dev).
-3. **`SandboxService`** (root package, Wails-bound) — orchestrates adapter + store,
-   runs the reconcile loop, emits events. The only surface the frontend talks to.
-4. **Frontend** — React views calling generated bindings from `frontend/bindings/`
-   (never hand-edit bindings; they regenerate on `wails3 dev`/`build`).
+### Target repo layout
 
-### sbx CLI mapping (flags verified against sbx v0.55.0)
-
-| App operation | Command | Notes |
-| --- | --- | --- |
-| List | `sbx ls --format json --no-input` | Machine-readable; also `-q` for names |
-| Inspect | `sbx inspect NAME --format json --no-input` | Mounts, ports, policy, sessions |
-| Create | `sbx create AGENT [PATH] --name NAME --no-input --no-progress` | Creates without attaching; can take minutes (image pull) → async op |
-| Start / restart | `sbx run --name NAME -d --no-input --no-progress` | `-d/--detach` starts without opening a session; agent read from spec |
-| Stop | `sbx stop NAME --no-input` | Retains state; restart via `sbx run` |
-| Remove | `sbx rm NAME --force --no-input` | Destructive; `--force` skips CLI prompt — **app must show its own confirm dialog first**. Never expose `--all` |
-| Exec (M3) | `sbx exec NAME -- CMD ARGS…` | No `-it`; capture stdout/stderr; exit 125 = sbx failure, 127 = command not found |
-| Prune stopped (M3) | `sbx prune --no-input` | Behind a confirm dialog |
-
-Known agents (constant list in Go, surfaced in create dialog):
-`claude, codex, copilot, cursor, devin, docker-agent, droid, kiro, opencode, shell`.
-
-Sandbox name rules (validate client- and server-side): 2–63 chars, ASCII letters,
-digits, hyphens, periods; each dot-separated part starts/ends alphanumeric;
-`default` is reserved.
-
-### SQLite schema (MVP — keep minimal, migrate forward)
-
-```sql
--- schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT)
-
-CREATE TABLE sandboxes (
-  name            TEXT PRIMARY KEY,          -- sbx sandbox name (natural key)
-  agent           TEXT,
-  workspace       TEXT,                      -- host path, if any
-  display_name    TEXT,                      -- app-side alias (optional)
-  notes           TEXT NOT NULL DEFAULT '',
-  tags            TEXT NOT NULL DEFAULT '',  -- comma-separated for MVP
-  pinned          INTEGER NOT NULL DEFAULT 0,
-  last_known_state TEXT,                     -- cache from sbx ls; 'missing' if absent
-  first_seen_at   TEXT NOT NULL,
-  last_seen_at    TEXT
-);
-
-CREATE TABLE operations (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  sandbox_name  TEXT NOT NULL,
-  op            TEXT NOT NULL,               -- create|start|stop|remove|exec|prune
-  status        TEXT NOT NULL,               -- running|succeeded|failed
-  detail        TEXT,                        -- error message / exit code / summary
-  started_at    TEXT NOT NULL,
-  finished_at   TEXT
-);
-
-CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
--- e.g. poll_interval_seconds=5, sbx_path=sbx, confirm_remove=true,
---      open_terminal_on_create=true
+```
+go-box/
+├── main.go                      # app wiring, sqlite3 driver, service registration
+├── service_types.go             # DTOs shared with frontend (DashboardState, SandboxView, …)
+├── service_dashboard.go         # Dashboard, GetSandbox, polling reconcile loop, publish()
+├── service_lifecycle.go         # Create, Pause, Resume, Delete, PrunePaused + async op helpers
+├── service_meta.go              # UpdateSandboxMetadata, RecentOperations, Settings, SSH handoff
+├── internal/
+│   ├── upstash/                 # thin, isolated Upstash Box HTTP client
+│   │   ├── client.go            # base URL, Bearer auth, timeouts, classified errors, Health()
+│   │   ├── types.go             # wire structs matching Upstash Box API JSON
+│   │   ├── list.go              # List, Get, GetStatus, Logs
+│   │   └── lifecycle.go         # Create, Pause, Resume, Delete
+│   ├── store/                   # SQLite persistence (mattn/go-sqlite3, WAL mode)
+│   │   ├── db.go                # new DB path resolution, Open(), forward migration runner
+│   │   ├── boxes.go             # Reconcile(), Records(), Record(), SetMetadata()
+│   │   ├── operations.go        # StartOperation(), FinishOperation(), RecentOperations()
+│   │   ├── settings.go          # Setting(), SetSetting()
+│   │   └── migrations/
+│   │       └── 0001_init.sql    # boxes, operations, settings tables
+│   └── terminal/                # macOS Terminal.app SSH launcher (added in M2)
+│       └── terminal.go
+├── frontend/
+│   ├── src/
+│   │   ├── App.tsx              # top-level state, event subscriptions, layout shell
+│   │   ├── styles.css           # app styles (imported from main.tsx)
+│   │   └── components/          # extracted incrementally as UI is adapted to Upstash Box
+│   │       ├── SandboxTable.tsx
+│   │       ├── DetailPanel.tsx
+│   │       ├── CreateModal.tsx
+│   │       ├── ActivityTab.tsx
+│   │       └── ConfirmModals.tsx
+│   └── bindings/                # generated by wails3 — never hand-edit
+├── docs/samples/                # captured Upstash Box API JSON samples (reference only)
+├── plan.md                      # this file
+└── README.md
 ```
 
-No secrets in SQLite, ever. Credentials stay with `sbx`/Docker.
-
-### Wails service API (shape, not final)
-
-```go
-type SandboxService struct{ /* store, sbx adapter, app handle */ }
-
-func (s *SandboxService) ListSandboxes() ([]SandboxView, error)   // merged sbx + DB
-func (s *SandboxService) GetSandbox(name string) (SandboxDetail, error)
-func (s *SandboxService) CreateSandbox(req CreateRequest) (Operation, error) // async
-func (s *SandboxService) StartSandbox(name string) (Operation, error)
-func (s *SandboxService) StopSandbox(name string) (Operation, error)
-func (s *SandboxService) RemoveSandbox(name string) (Operation, error) // UI confirms first
-func (s *SandboxService) UpdateMetadata(name, displayName, notes, tags string, pinned bool) error
-func (s *SandboxService) Refresh() error
-func (s *SandboxService) Health() DockerHealth // daemon up? logged in? sbx version
-```
-
-Long operations (create/start) return immediately with an `Operation` row; progress is
-pushed via events. Registered typed events (see `application.RegisterEvent` in `main.go`):
-`sandboxes:changed`, `operation:updated`, `docker:health`.
+### New SQLite database location & env vars
+- The previous DB (`~/Library/Application Support/go-sbx/go-sbx.db`) has been deleted.
+- The new DB lives in the user's home directory at **`~/.gobox.db`**
+  (`filepath.Join(home, ".gobox.db")` via `os.UserHomeDir()`).
+- App-specific environment variables use the **`GO_BOX_`** prefix (renamed from
+  `GO_SBX_`): override the DB path with **`GO_BOX_DB`** for development/testing.
+- Schema uses `id TEXT PRIMARY KEY` (Upstash Box ID) alongside `name TEXT` so renamed or
+  unnamed boxes reconcile cleanly.
 
 ---
 
 ## 5. Milestones
 
-### M0 — Scaffold cleanup (half a day) ✅
-- [x] Rename Go module `changeme` → `go-sbx`; fix imports; regenerate bindings.
-- [x] Remove `GreetService`, demo `time` event/ticker; set app name/description,
-      window title ("go-sbx"), sensible default size.
-- [x] Add `internal/sbx`, `internal/store` package skeletons; promote `go-sqlite3`
-      to a direct dependency.
-- [x] Ensure `.gitignore` covers `*.db`, `bin/`, frontend build artifacts.
-- [x] Rewrite `README.md`: project purpose + prerequisites table (section 2) +
-      `wails3 dev` / `wails3 build` instructions.
-- **Exit:** `wails3 dev` opens a blank-but-clean app; `wails3 build` produces `bin/` artifact.
-- **Verified 2026-12-10:** `wails3 dev` compiles and runs clean (user-confirmed).
+Each milestone is intentionally small so a human reviewer can inspect the diff comfortably.
 
-### M1 — Read-only dashboard (the "start small" core) ✅
-- [x] **Recon first:** capture real `sbx ls`/`inspect` JSON before defining structs.
-      Executed by the agent with user approval (keychain requires unsandboxed
-      runs); samples saved to `docs/samples/`.
-- [x] `internal/sbx`: `List`, `Inspect`, `Health` (parse `sbx version`, detect
-      daemon-down / not-logged-in from stderr + exit codes). Timeouts via
-      `exec.CommandContext`.
-- [x] `internal/store`: migrations runner, sandbox upsert/reconcile, settings.
-- [x] `SandboxService.Dashboard/GetSandbox` + 5s reconcile loop emitting
-      `sandboxes:changed` only when the merged view actually changes.
-- [x] React UI: sandbox table (name, agent, state badge, workspace), detail
-      panel from `inspect`, refresh button, and a persistent "environment not
-      ready" banner with remediation hints (install per the guide / `sbx login` /
-      check the sandbox daemon).
-- **Exit:** app lists real sandboxes, survives the sandbox runtime going away and
-  coming back (e.g. `sbx daemon stop` / start), and shows accurate state within one
-  poll interval. No mutations yet.
-- **Verified 2026-12-10:** manual checklist steps 1–5 passed (user-confirmed):
-  recon sandbox appeared via polling without app interaction; detail panel
-  populated from live inspect; external `sbx rm` flipped the row to missing
-  within one poll; health probe and footer correct. Two bugs found and fixed
-  during verification: callback-style `sql.Transaction` misuse (store) and
-  nullable `display_name` (migration 0002).
+### M0 — Strip Docker SBX & reset baseline ✅
+- [x] Delete `internal/sbx/`, `internal/store/`, `internal/terminal/`, `docs/samples/`.
+- [x] Delete old SQLite DB (`~/Library/Application Support/go-sbx/go-sbx.db`).
+- [x] Retain React UI (`frontend/`) and `github.com/mattn/go-sqlite3` driver in `go.mod`.
+- [x] Stub `SandboxService` so the Go backend compiles cleanly.
+- [x] Update `plan.md` and `README.md` for Upstash Box + modular reviewable architecture.
 
-### M2a — Create + open-in-terminal ✅
-- [x] `internal/sbx`: `Create` — `sbx create AGENT [PATH] --name NAME --no-input
-      --no-progress` with a generous per-call timeout (image pulls can take minutes).
-- [x] `internal/terminal`: macOS launcher — `osascript` opens a Terminal window
-      running `sbx run --name <name>`; returns an error when spawning fails
-      (UI falls back to copy-command/retry). Governed by the
-      `open_terminal_on_create` setting (default on).
-- [x] Operations plumbing: store start/finish/read methods for the `operations`
-      table; `operation:updated` typed event; activity feed in the UI; failures
-      surface classified errors.
-- [x] `SandboxService.CreateSandbox(req)`: synchronous validation (agent allow-list,
-      name rules incl. reserved `default`, absolute existing workspace dir), then
-      async create → optional terminal spawn → immediate reconcile → events.
-      Name is required in the dialog (pre-filled suggestion) so the attach command
-      is deterministic.
-- [x] Create dialog UI: agent picker (known list, default `shell`), native directory
-      picker (Wails dialog API), name field, submit → spinner → result.
-- [x] Detail pane "Open terminal" button for any known sandbox.
-- **Exit:** creating from the GUI yields a running sandbox AND a Terminal window
-  attached to it; failures show a classified message plus an activity-feed entry;
-  closing the app mid-create leaves no corrupt DB state.
-- **Verified 2026-12-10:** user confirmed full flow works (create → terminal
-  attach → echo inside sandbox; validation and duplicate-name failure paths;
-  folder picker; Open terminal / Copy attach command).
-- **UX decisions (user feedback):** removed sandboxes are hidden from the main
-  list by default ("Show removed" toggle); operations are global and live on
-  their own Activity tab; the workspace field and folder picker default to
-  `$GOSBX_STARTDIR` when it names an existing absolute directory, otherwise
-  unchanged.
+### M1a — API recon + `internal/upstash` read-only client ✅
+- [x] **Recon first:** verify the Upstash Box REST API base URL, auth header format,
+      exact JSON response shapes (via Upstash Box docs / `@upstash/box` or a real API
+      call with the user's `UPSTASH_BOX_API_KEY`); save sanitized sample JSON to
+      `docs/samples/`.
+      - Done via SDK source inspection (base `https://us-east-1.box.upstash.com`,
+        `X-Box-Api-Key` header, `GET /v2/box[?label=]`, `GET /v2/box/{id}`,
+        `GET /v2/box/{id}/status`, `GET /v2/box/{id}/logs`, `{"error": …}` bodies).
+        Samples are shape-accurate but synthetic; capture live JSON per
+        `docs/samples/README.md` when convenient.
+- [x] Implement `internal/upstash/client.go`, `types.go`, and `list.go` (`Health`,
+      `List`, `Get`, `GetStatus`). (+ `Logs`; errors split into `errors.go` to keep
+      files single-responsibility.)
+- [x] Classified error types (`missing-api-key`, `unauthorized`, `not-found`,
+      `rate-limited`, `timeout`, `api-error`) so the UI shows actionable messages.
+- **Exit:** small, self-contained package with zero UI or DB changes yet; reviewer can
+  read all of `internal/upstash/` in one sitting.
 
-### M2b — Start / Stop / Remove ✅
-- [x] Start: restart a stopped sandbox and attach via terminal. Implemented as
-      `sbx run --name X --detach` in-process first (tracked failures), then a
-      Terminal window attaches — same track-what-can-fail philosophy as create.
-- [x] Stop: `sbx stop X` (state retained).
-- [x] Remove: typed-name confirmation dialog; `sbx rm X --force` only after explicit
-      user confirm; never pass `--all` anywhere in the codebase.
-- [x] Handle "already exists / not found" races gracefully; reconcile immediately
-      after every mutation.
-- **Exit:** full create → start → stop → remove loop works from the GUI against real
-  sandboxes; every attempt is logged in `operations`; cancelling/closing the app
-  mid-operation leaves no corrupt DB state (op marked failed/unknown on next
-  reconcile).
-- **Completed 2026-12-10** (user-confirmed during session).
+### M1b — New SQLite store (`internal/store`) ✅
+- [x] Implement `internal/store/db.go` (defaulting to `~/.gobox.db`, overridable via
+      `GO_BOX_DB`), `boxes.go`, `operations.go`, `settings.go`, and
+      `migrations/0001_init.sql`.
+- [x] WAL mode, single writer, forward-only migrations, `Reconcile` marking absent boxes
+      as `missing`/`deleted`.
+      - Design notes: rows carry **both** `missing` (absent from latest poll) and
+        `deleted` (removed through the app) flags; reconcile never touches `deleted`
+        rows. `Reconcile` takes `[]upstash.Box` directly (store→upstash dependency)
+        to avoid a duplicate struct + mapper. Package came in at ~420 Go lines
+        (vs the ~250 estimate); every file stays within the 80–200 line guideline.
+- **Exit:** clean, self-contained persistence package (~250 lines total across 4 small
+  files) ready to be wired into the service.
 
-### M3a — Metadata & filtering ✅
-- [x] Notes / tags / pin / display name persisted in SQLite (`SetMetadata` +
-      `UpdateSandboxMetadata`); edit form in the detail pane.
-- [x] Search + filter (free-text across name/display/notes/tags, state, agent)
-      in the list; "No matches" state with clear-filters.
-- [x] Activity tab: filter operations by sandbox (rows already carry `sandbox_name`).
-- [x] Create dialog: "New folder…" creates a workspace directory on the fly
-      (parent + name, validated server-side) and uses it as the workspace.
-- **Exit:** metadata survives restarts; filters compose; activity narrows per sandbox.
-- **Completed 2026-12-10** (user-confirmed): build/typecheck/bindings verified at
-  close-out; manual checklist handed to user.
+### M1c — Wire read-only dashboard & split `SandboxService`
+- [x] Split `sandboxservice.go` into `service_types.go`, `service_dashboard.go`,
+      `service_lifecycle.go` (stubs), and `service_meta.go`.
+- [x] Wire `main.go` → `store.New(dbPath)` + `upstash.NewClient(...)` + reconcile loop.
+      - Design notes: health is derived from the poll's own `List` result (one
+        request instead of a separate `Health()` probe); on API failure the cached
+        rows stay visible and the classified error drives the banner; rows are keyed
+        by box ID (names may be empty); lifecycle/terminal/prune UI removed until M2;
+        `RecentOperations` reads the store (empty until M2 records ops).
+- [x] Regenerate bindings (`wails3 dev`/`build`) and verify the UI displays real cloud
+      boxes, statuses (`creating`/`idle`/`running`/`paused`/`error`), and the health
+      banner when `UPSTASH_BOX_API_KEY` is missing/invalid. ✅ verified by user 2026-12-14.
+- **Exit:** read-only cloud dashboard works end-to-end against real Upstash Boxes.
 
-### M3b — Power tools
-- [ ] One-off command runner: `sbx exec` (no TTY), captured output + exit code,
-      stored in operation detail.
-- [ ] Prune stopped sandboxes (confirm dialog).
-- [ ] Settings pane: poll interval, custom `sbx` path, DB location display.
-- [ ] Detail pane: published ports summary once observed in real output.
-- **Exit:** daily-driver usable for managing a handful of sandboxes without touching
-  a terminal except to attach to agents.
+### M2 — Lifecycle operations & SSH terminal handoff ✅
+- [x] Add `internal/upstash/lifecycle.go` (`Create`, `Pause`, `Resume`, `Delete`).
+      - Wire format verified against the SDK: create body flattens agent config
+        into `agent` (harness) + `model`; `keep_alive` sent only when true; pause/
+        resume/delete take no body. `do()` gained an optional JSON-body parameter.
+- [x] Implement `service_lifecycle.go` with async goroutines, `operations` logging, and
+      `operation:updated` events.
+      - Each op: `StartOperation` → event → goroutine calls API → `FinishOperation`
+        → event + immediate reconcile/publish. Delete also calls the new
+        `store.MarkDeleted` so app-deleted rows stay flagged `deleted` (kept for
+        history) instead of being marked `missing`. Pause guards keep-alive boxes.
+- [x] Adapt the UI's Create modal for Upstash Box (name, runtime, size, optional agent
+      harness, `keepAlive` toggle — removing local workspace mount controls) and split
+      `frontend/src/App.tsx` into focused components under `frontend/src/components/`.
+      - Components: `ui.ts`, `CreateModal.tsx`, `SandboxTable.tsx`, `DetailPanel.tsx`,
+        `ActivityTab.tsx`, `ConfirmModals.tsx`; App.tsx is now a thin coordinator.
+        Detail panel restores Pause/Resume/Delete/Open terminal/Copy SSH actions;
+        delete requires typing the box label exactly.
+- [x] Add `internal/terminal/terminal.go` to open
+      `ssh -i ~/.ssh/upstash_box <box-id>@us-east-1.box.upstash.com` in Terminal.app and
+      wire "Copy SSH command"; surface a remediation hint when `~/.ssh/upstash_box` is
+      missing.
+      - Host derived from the configured API endpoint; `SSHInfo(id)` returns the
+        command + key-missing hint; `OpenTerminal(id)` shells out via osascript.
+- **Exit:** full create → pause → resume → delete loop works from the GUI against live
+  Upstash Boxes, with typed-name confirmation on delete. ✅ verified by user 2026-12-14;
+  confirmation later refined to require entering the box ID (see standing conventions).
 
-### M4 — Polish & distribution (only when M1–M3 feel solid)
-- [ ] Port publishing management (`sbx port …`) — read first, mutate later.
-- [ ] Templates/kits: list existing (`sbx template ls`), create-from-template option.
-- [ ] Packaging: `wails3 build` + darwin `.app` polish (icon, metadata), version stamping.
-- [ ] Hardening: UI empty/error states, keyboard navigation, and a user-walked
-      edge-case checklist (Docker quit mid-operation, duplicate names, sandboxes
-      changed externally via the CLI).
+### M3 — Metadata, filtering & settings
+- [x] Wire `UpdateSandboxMetadata` (display name, notes, tags, pin) and `RecentOperations`.
+      - `RecentOperations` was already store-backed since M2; `UpdateSandboxMetadata`
+        now calls `store.SetMetadata` and republishes the dashboard so pins/names
+        surface immediately.
+- [x] Wire Settings modal (poll interval, default runtime/size — no local workspace dir,
+      and never storing API keys in SQLite).
+      - New `AppSettings` DTO + `Settings()`/`SaveSettings()` backed by the settings
+        table; poll interval applied live via an atomic field read by the poll loop
+        (bounds 2–300s); defaults pre-fill the create dialog; local workspace stubs
+        (`StartDirInfo`/`SetStartDir`/`PickDirectory`/`CreateWorkspaceDir`/`Agents`)
+        removed from the service surface.
+- [ ] Verify search, status/agent/runtime filters, removed-box toggle, and per-box
+      activity filtering. **(user action — pending; runtime filter dropdown added)**
+- **Exit:** metadata and settings persist across restarts in the new SQLite DB.
+
+### M4 — Upstash-native power tools & polish
+- [x] Snapshots: take snapshot of a box, list snapshots, create box from snapshot.
+      - `internal/upstash/snapshots.go` (create/list/delete + bounded readiness
+        polls mirroring the SDK); service ops log to the operations table;
+        create dialog gains a "From snapshot" source mode (golden-image flow).
+- [x] Box logs & run history viewer in the detail panel.
+      - `service_observability.go` + `ObservabilitySection.tsx` collapsible panels,
+        refreshed on operation events via a tick counter.
+- [ ] Packaging (`wails3 build`, macOS `.app` polish) and edge-case walkthrough.
+      **(user action)** — `build/config.yml` metadata refreshed (Upstash wording,
+      version 0.1.0); run `wails3 task package` and walk the edge cases in the
+      M4 checklist.
 
 ---
 
-## 6. Verification — manual, user-driven (no automated tests)
+## 6. Current state & handoff (updated 2026-12-13)
 
-**No test code is written in this project.** All verification is manual, and the agent
-drives it by instructing the user: at each milestone the agent hands the user a short
-numbered checklist — what to run, what to click, what to expect — so the user understands
-what the app is doing and why. The user reports what they observed; the agent fixes
-issues from that feedback.
+**Done:** M0 — Docker SBX, old store, terminal launcher, sample JSONs, and old DB
+(`~/Library/Application Support/go-sbx/go-sbx.db`) are deleted. `main.go` retains
+`_ "github.com/mattn/go-sqlite3"`, `sandboxservice.go` is stubbed, and the React UI in
+`frontend/` is intact.
 
-Standing rules for the agent:
-- Every milestone ends with a concrete manual checklist for the user (commands +
-  expected results), never "tests pass".
-- Explain each step's purpose in one line (e.g. "quitting Docker Desktop should make
-  the banner appear within one poll interval — this proves the health probe works").
-- Build sanity only: `wails3 build` must compile, and the frontend `tsc` typecheck
-  (already part of `npm run build`) must pass. These are builds, not tests.
+**Done:** M1a — `internal/upstash/` read-only client (`client.go`, `types.go`,
+`list.go`, `errors.go`) with classified errors; sanitized wire samples in
+`docs/samples/`. Not yet wired into any service or UI (by design).
 
-Example M2 smoke checklist (handed to the user verbatim):
-1. In the app, create a `shell` sandbox named `demo-1` on a scratch folder → expect a
-   pending spinner, then a `running` row, a new Terminal window with the agent
-   attached, and a succeeded `create` in the activity feed.
-2. In a terminal run `sbx ls` → expect `demo-1` listed (app and CLI agree).
-3. Stop `demo-1` in the app → expect the state badge to change to stopped within ~5s.
-4. Start it again in the app → expect running.
-5. Remove it (type the name to confirm) → expect the row flagged missing; `sbx ls` no
-   longer shows it.
-6. Stop the sandbox runtime (`sbx daemon stop`) → expect the "environment not ready"
-   banner; start it again → expect recovery.
+**Done:** M1b — `internal/store/` SQLite persistence (`db.go`, `boxes.go`,
+`operations.go`, `settings.go`, `migrations/0001_init.sql`): WAL + single writer,
+embedded forward-only migrations, `Reconcile`/`Records`/`Record`/`SetMetadata`,
+operation logging, key-value settings. Not yet wired into any service (by design).
 
-## 7. Risks & mitigations
+**Done:** M1c + M2 — read-only dashboard wired end-to-end (reconcile loop, health
+banner, id-keyed table, detail panel) and lifecycle ops complete (`internal/upstash/
+lifecycle.go`, async `service_lifecycle.go` with operation logging, `store.MarkDeleted`,
+SSH handoff via `internal/terminal/terminal.go`, Upstash create modal, App.tsx split
+into `frontend/src/components/`). Both verified by the user against live boxes.
+Delete confirmation refined 2026-12-14: users must enter the box ID (Copy ID button
+copies exactly that string).
+
+**Done:** M3 — metadata editing wired to `store.SetMetadata`; real Settings modal
+(poll interval 2–300s applied live, default runtime/size pre-filling the create
+dialog) persisted in the settings table; runtime filter dropdown added; local
+workspace stubs removed. Verified by the user 2026-12-14.
+
+**Code complete, awaiting user verification:** M4 — snapshots (take/list/delete +
+create-from-snapshot golden-image flow), logs & runs viewer in the detail panel,
+packaging metadata refreshed. In-app agent-run integration deliberately deferred
+(orchestrator-first product decision, 2026-12-14).
+
+**API recon findings (verified against `@upstash/box` SDK source, 2026-12-13):**
+- Base URL `https://us-east-1.box.upstash.com`; auth header `X-Box-Api-Key`
+  (**not** Bearer); overrides via `UPSTASH_BOX_BASE_URL` / `UPSTASH_BOX_API_KEY`.
+- `GET /v2/box` → bare `BoxData[]` (optional `?label=`); `GET /v2/box/{id}` →
+  `BoxData`; `GET /v2/box/{id}/status` → `{"status": …}`;
+  `GET /v2/box/{id}/logs?offset=&limit=` → `{"logs": […]}`.
+- Errors: `{"error": "…"}` bodies; timestamps are Unix seconds; no dedicated
+  health endpoint (the client probes with an authenticated list call).
+
+**Post-M4 polish (2026-12-14):** Snapshots tab alongside Sandboxes & Activity —
+global snapshot table (name/source box/status/size/created) with a source-box
+filter dropdown, detail card, "Create box…" (pre-selects the create modal in
+snapshot mode), two-click delete, and a live count label like the other tabs.
+Backed by a local SQLite snapshot registry (migration 0002): `ListSnapshots`
+reads the registry instantly (no API wait), `RefreshSnapshots` merges API
+aggregates into it and emits `snapshots:changed`; registry rows survive
+source-box deletion, and source names resolve via a LEFT JOIN on the boxes
+cache.
+
+### Next agent: pick up here
+All planned milestones (M0–M4) are implemented. The user verifies M4 (snapshots,
+logs/runs viewer) and runs `wails3 task package` for the macOS `.app`. Candidate
+follow-ups if requested:
+1. **In-app agent runs (stretch goal):** see section 9 for verified wire facts,
+   an implementation sketch, and the triggers that justify building it
+   (deliberately deferred; orchestrator-first product decision).
+2. Init-command field exposure in the create modal (API supports `init_command`;
+   client already sends it when set).
+3. Capture live API JSON over the synthetic samples using the curl commands in
+   `docs/samples/README.md`.
+
+### Standing conventions (follow these)
+- **Never run `go build` or `wails3 build` as the agent:** always ask the user to run
+  the dev server (`wails3 dev`) to compile, regenerate bindings, and verify changes.
+- **No automated tests;** every milestone ends with a Reviewer's Guide and a numbered
+  manual verification checklist (section 7).
+- **Cloud-only:** no local sandboxes, no local workspace bind-mounts.
+- **Upstash Box owns runtime truth;** SQLite (`~/.gobox.db`, override `GO_BOX_DB`) owns
+  app metadata + cache; **no secrets in SQLite**.
+- **Environment variables:** app-specific env vars use the `GO_BOX_` prefix (not
+  `GO_SBX_*`).
+- **Wails slice bindings:** Go slices bind as `T[] | null` in TypeScript — always
+  coalesce (`list ?? []`) before passing into state setters.
+- **Agent harness config:** models are provider-prefixed strings (`<provider>/<model>`;
+  OpenRouter uses `openrouter/<vendor>/<model>`); each harness accepts specific model
+  families (see `MODEL_SUGGESTIONS` in `frontend/src/components/ui.ts`). Provider API
+  keys live in the Upstash Console (saved per provider) — the app never sends or stores
+  them; omitting a box-level key makes runs use the saved one (verified against
+  https://upstash.com/docs/box/overall/agent#api-keys, 2026-12-14).
+- **Human-reviewable code:** small files (~80–200 lines), shallow functions, single
+  responsibility per file (section 4).
+- **Destructive actions** (`Delete`) require explicit confirmation in a modal:
+  the user must enter the box's **ID** (a Copy ID button copies exactly that
+  string), so they consciously acknowledge which sandbox will be deleted.
+  (Refined 2026-12-14: typed confirmation kept, target changed from display
+  name to box ID + copy affordance.)
+- **Frontend styles** live in `frontend/src/styles.css`, imported from `main.tsx`.
+- **Bindings** regenerate when the user runs `wails3 dev`; never hand-edit
+  `frontend/bindings/`.
+
+---
+
+## 7. Verification — manual, user-driven (no automated tests)
+
+**No test code is written in this project, and agents must never run `go build` or
+`wails3 build` themselves.** Instead, always ask the user to run the dev server
+(`wails3 dev`) to compile, regenerate bindings, and verify behavior. At the end of each
+milestone, the agent hands the user:
+1. A brief **Reviewer's Guide** (files changed + high-level flow).
+2. A short **numbered manual checklist** starting with running `wails3 dev` (what to
+   click, what to expect, and why).
+
+---
+
+## 8. Risks & mitigations
 
 | Risk | Mitigation |
 | --- | --- |
-| `sbx` JSON shape undocumented/unstable | Capture real sample output in M1 (user-run) before writing structs; note the verified sbx version in README; tolerate unknown fields |
-| sandboxd unreachable / not logged in (observed `-50` keychain/login error) | `Health()` probe + dedicated UI banner; classify errors, never hang (`--no-input`, context timeouts) |
-| `sbx create` can run for minutes (image pulls) | Async operations + events; generous per-op timeouts; UI stays responsive |
-| `rm --force` is destructive | App-side typed-name confirmation; no `--all` anywhere in the codebase |
-| Name collisions / external mutations (user uses CLI in parallel) | Reconcile loop treats sbx as truth; handle not-found/already-exists errors idempotently |
-| CGO (`go-sqlite3`) complicates cross-compilation | macOS-first; revisit Windows/Linux builds in M4 (or evaluate a pure-Go driver then — not now) |
-| SQLite concurrency | WAL + single writer through one store instance; no goroutine writes outside the store |
-| Scope creep into agent tooling | Section 1 "out of scope" is the contract; orchestration only |
+| Upstash Box HTTP API wire shapes undocumented or evolving | Recon first in M1a; capture real JSON samples to `docs/samples/`; tolerate unknown fields |
+| Missing/invalid `UPSTASH_BOX_API_KEY` or network offline | `Health()` probe + persistent UI banner with remediation hints; per-request context timeouts |
+| Accidental active compute / storage charges | Show box status (`running`/`idle`/`paused`) and `keepAlive` clearly; make Pause prominent; never auto-create boxes |
+| `Delete` is irreversible | Typed-name confirmation dialog; remind user to snapshot first once M4 lands |
+| Secrets leaking into SQLite or logs | Never write `UPSTASH_BOX_API_KEY` or model API keys to SQLite; redact auth headers in error messages |
+| Large unreadable diffs | Enforce small milestones (M1a/M1b/M1c) and small single-purpose files (section 4) |
+| CGO (`go-sqlite3`) cross-compilation | macOS-first; single writer through one store instance with WAL mode |
 
-## 8. Target repo layout
+---
 
-```
-go-sbx/
-├── main.go                  # app wiring, service registration, events
-├── sandboxservice.go        # Wails-bound SandboxService
-├── internal/
-│   ├── sbx/                 # CLI adapter + types
-│   └── store/               # SQLite: migrations, sandboxes, operations, settings
-├── frontend/                # React 18 + TS (existing)
-│   ├── src/                 # views: SandboxList, SandboxDetail, CreateDialog, ActivityFeed
-│   └── bindings/            # generated — never edit
-├── build/  Taskfile.yml     # existing wails3 machinery
-├── docs/samples/            # user-captured sbx JSON samples (reference only)
-├── plan.md                  # this file
-└── README.md                # prerequisites + dev workflow (rewritten in M0)
-```
+## 9. Stretch goal — in-app agent runs (deferred; optional)
 
-## 9. Current state & handoff (updated 2026-12-10)
+**Status:** deliberately deferred (product decision 2026-12-14). go-sbx is an
+orchestrator first, and the Upstash Console already ships a polished agent UI.
+Build this only if real usage shows demand for agent output inside the app.
+It may never be done — that is an acceptable outcome.
 
-**Done:** M0, M1, M2a, M2b, M3a (all user-confirmed). **Changed after M2a:** the
-create dialog's default agent is `opencode` (`DEFAULT_AGENT` in
-`frontend/src/App.tsx`).
+**Goal:** a thin "agent runs" panel per box that drives the Box API's run
+endpoints directly and streams results into the UI, reusing the existing
+operations logging + Wails event plumbing. Not a terminal replica, not a full
+console clone.
 
-### Next agent: pick up here
-Start at M3b (section 5): `sbx exec` command runner with captured output,
-prune-stopped with confirmation, settings pane (poll interval, custom `sbx`
-path, DB location), published-ports detail once observed in real output.
-Follow the conventions below and the manual-verification workflow in section 6.
+**Verified wire facts** (from `@upstash/box` SDK source recon, 2026-12-13/14 —
+do not re-recon unless the SDK changelog says otherwise):
+- `POST /v2/box/{id}/run` — non-streaming; body `{prompt, folder?, json_schema?,
+  agent_options?, webhook?}`; webhook mode returns `{status, run_id}` immediately.
+- `POST /v2/box/{id}/run/stream` — SSE (`text/event-stream`); same request shape
+  minus webhook. Event types seen in the SDK parser: `run_start` (`run_id`),
+  `text` (`text`), `tool` (`toolCallId`, `name`, `input`), `tool_result`,
+  `done` (`input_tokens`, `output_tokens`, `cached_input_tokens`,
+  `total_cost_usd`, optional `output`), `stats` (`cpu_ns`, `memory_peak_bytes`),
+  `error` (`error`), plus unknown-event passthrough.
+- `POST /v2/box/{id}/runs/{runId}/cancel` — cancel a running run.
+- `GET /v2/box/{id}/runs` — run history; already surfaced read-only in the
+  detail panel via `GetBoxRuns`.
+- Auth identical to everything else (`X-Box-Api-Key`); errors use `{"error": …}`.
 
-### Conventions established this project (follow these)
-- No automated tests; every milestone ends with a numbered manual checklist the
-  user runs (section 6). Record verification results in section 5.
-- `sbx`/sandboxd owns runtime truth; SQLite owns app metadata + cache (section 1).
-- Never pass `--all` to `sbx rm`; destructive ops need typed-name confirmation.
-- All `sbx` invocations go through `internal/sbx.Runner` with `--no-input`.
-- Frontend styles live in `frontend/src/styles.css`, imported from `main.tsx`
-  (module graph → reliable HMR; a `public/` stylesheet went stale once).
-- Bindings regenerate on `wails3 dev`/`build`; never edit `frontend/bindings/`.
-- Reference `sbx` JSON shapes: `docs/samples/`. App DB:
-  `~/Library/Application Support/go-sbx/go-sbx.db` (override: `GO_SBX_DB`).
+**Implementation sketch for a future agent:**
+1. `internal/upstash/runs.go`: SSE reader over `resp.Body` (bufio.Scanner parsing
+   `event:`/`data:` lines like the SDK does); expose
+   `RunStream(ctx, id, prompt, onEvent func(RunEvent)) error` and
+   `CancelRun(ctx, id, runID)`. Keep HTTP confined to this package.
+2. Service: start a run as an async operation (existing begin/finishOperation
+   pattern); forward chunks over a new registered event (e.g.
+   `application.RegisterEvent[RunChunk]("run:chunk")`) keyed by run/box id;
+   persist final status/cost into the operations row.
+3. UI: small `AgentRunPanel.tsx` under the detail panel — prompt box, live chunk
+   log, cancel button, cost summary on `done`. Reuse badge/feed styles.
+4. Guardrails: never store provider keys in SQLite or logs; show cost clearly
+   (runs bill against the saved provider key); cancellation must abort the HTTP
+   stream, not just the UI.
+
+**Triggers to start:** users repeatedly asking for agent output inside go-sbx,
+or the console Agent tab proving insufficient for their workflow.

@@ -6,12 +6,12 @@ version: "3"
 # This information is used to generate the build assets.
 info:
   companyName: "go-sbx" # The name of the company
-  productName: "go-sbx" # The name of the application
+  productName: "Go Box" # The name of the application
   productIdentifier: "com.gosbx.app" # The unique product identifier
-  description: "Orchestrate local Docker Sandboxes" # The application description
+  description: "Orchestrate cloud sandboxes on Upstash Box" # The application description
   copyright: "(c) 2026 go-sbx" # Copyright text
-  comments: "Sandbox orchestrator for local Docker Sandboxes" # Comments
-  version: "0.0.1" # The application version
+  comments: "Cloud sandbox orchestrator for Upstash Box" # Comments
+  version: "0.1.0" # The application version
   # cfBundleIconName: "appicon" # The macOS icon name in Assets.car icon bundles (optional)
   #                               # Should match the name of your .icon file without the extension
   #                               # If not set and Assets.car exists, defaults to "appicon"

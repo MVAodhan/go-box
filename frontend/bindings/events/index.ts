@@ -18,3 +18,8 @@ export const OperationUpdated = "operation:updated";
  */
 export const SandboxesChanged = "sandboxes:changed";
 
+/**
+ * Name of the custom event "snapshots:changed".
+ */
+export const SnapshotsChanged = "snapshots:changed";
+
