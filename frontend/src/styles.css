@@ -155,6 +155,81 @@ body {
     width: 100%;
     border-collapse: collapse;
     font-size: 0.9rem;
+    table-layout: fixed;
+}
+
+/* Column widths: the name fits typical names on one line, a compact state,
+   a constrained (truncated) image at roughly half width, a readable size,
+   and last seen. */
+.col-name {
+    width: 12%;
+}
+
+.col-state {
+    width: 11%;
+}
+
+.col-image {
+    width: 27%;
+}
+
+.col-size {
+    width: 20%;
+}
+
+.col-seen {
+    width: 20%;
+}
+
+/* The name stays on one line; very long names truncate with a hover tooltip. */
+.cell-name {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    padding-right: 16px;
+}
+
+/* State header and pill are left-aligned and share the column's padding. */
+.cell-state {
+    text-align: left;
+    white-space: nowrap;
+}
+
+/* Image cell: truncated reference on the left, copy button aligned right. */
+.image-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.image-text {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.icon-btn {
+    flex-shrink: 0;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 2px 8px;
+    font-size: 0.72rem;
+    line-height: 1.3;
+}
+
+.icon-btn:hover {
+    color: var(--fg);
+    border-color: var(--fg);
+}
+
+/* Size/hardware reads left-aligned on its own lines. */
+.cell-size {
+    text-align: left;
 }
 
 .sandbox-table th {
@@ -171,7 +246,7 @@ body {
 .sandbox-table td {
     padding: 10px;
     border-bottom: 1px solid var(--border);
-    vertical-align: top;
+    vertical-align: middle;
 }
 
 .sandbox-table tbody tr {
@@ -352,6 +427,20 @@ body {
     justify-content: flex-end;
     gap: 8px;
     margin-top: 16px;
+}
+
+/* Delete confirmation: the box ID shown mono beside its copy affordance. */
+.id-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 6px;
+}
+
+.id-row .mono {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .mono {

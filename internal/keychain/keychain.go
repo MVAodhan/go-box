@@ -1,7 +1,7 @@
-// Package keychain stores and retrieves the Upstash Box API key in the macOS
-// login keychain through the built-in `security` command-line tool. The key
-// never touches SQLite or logs; environment variables take precedence over
-// the stored value at startup.
+// Package keychain stores and retrieves the Fly Sprites organization token
+// in the macOS login keychain through the built-in `security` command-line
+// tool. The token never touches SQLite or logs; environment variables take
+// precedence over the stored value at startup.
 package keychain
 
 import (
@@ -13,7 +13,7 @@ import (
 
 const (
 	service = "com.gobox.app"
-	account = "upstash_box_api_key"
+	account = "sprites_token"
 )
 
 // Lookup returns the stored key. Any failure (missing item, locked keychain)

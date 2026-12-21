@@ -12,9 +12,7 @@ import type * as main$0 from "../../../../../go-sbx/models.js";
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
-            "operation:updated": main$0.Operation;
             "sandboxes:changed": main$0.DashboardState;
-            "snapshots:changed": main$0.SnapshotView[] | null;
         }
     }
 }

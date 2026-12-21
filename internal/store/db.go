@@ -1,7 +1,7 @@
-// Package store is the app's SQLite persistence layer: app-owned metadata,
-// settings, operation history, and a last-known cache of Upstash Box runtime
-// state. Upstash Box remains the source of truth for runtime state; nothing
-// here is authoritative for whether a box exists, and no secrets are stored.
+// Package store is the app's SQLite persistence layer: a last-known cache of
+// Fly Sprites runtime state. Sprites remains the source of truth for runtime
+// state; nothing here is authoritative for whether a box exists, and no
+// secrets are stored.
 package store
 
 import (

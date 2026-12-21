@@ -9,17 +9,7 @@ import type {} from "../github.com/wailsapp/wails/v3/internal/eventdata.js";
 import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 
 /**
- * Name of the custom event "operation:updated".
- */
-export const OperationUpdated = "operation:updated";
-
-/**
  * Name of the custom event "sandboxes:changed".
  */
 export const SandboxesChanged = "sandboxes:changed";
-
-/**
- * Name of the custom event "snapshots:changed".
- */
-export const SnapshotsChanged = "snapshots:changed";
 

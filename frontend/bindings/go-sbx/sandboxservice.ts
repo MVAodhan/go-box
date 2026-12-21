@@ -3,7 +3,7 @@
 
 /**
  * SandboxService is the Wails-bound service surface for the frontend. It
- * coordinates the SQLite store (app truth) and the Upstash Box client
+ * coordinates the SQLite store (app truth) and the Sprites client
  * (runtime truth); HTTP and SQL live in internal packages, never here.
  * @module
  */
@@ -17,22 +17,23 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
- * ClearBoxKey removes the stored key from the macOS keychain.
+ * ClearSpritesToken removes the stored token from the macOS keychain.
  */
-export function ClearBoxKey(): $CancellablePromise<void> {
-    return $Call.ByID(855273143);
+export function ClearSpritesToken(): $CancellablePromise<void> {
+    return $Call.ByID(1544176812);
 }
 
 /**
- * CreateSandbox starts an async create operation for the requested box —
- * fresh or from a golden-image snapshot, decided by req.SnapshotID.
+ * CreateSandbox provisions a new sprite and waits for it to be running before
+ * returning, so the create dialog can surface API errors directly. Pulling a
+ * custom image can take minutes.
  */
-export function CreateSandbox(req: $models.CreateRequest): $CancellablePromise<$models.Operation> {
+export function CreateSandbox(req: $models.CreateRequest): $CancellablePromise<void> {
     return $Call.ByID(1747764221, req);
 }
 
 /**
- * Dashboard reconciles against Upstash first so Refresh is always fresh, then
+ * Dashboard reconciles against Sprites first so Refresh is always fresh, then
  * returns the latest snapshot.
  */
 export function Dashboard(): $CancellablePromise<$models.DashboardState> {
@@ -40,147 +41,62 @@ export function Dashboard(): $CancellablePromise<$models.DashboardState> {
 }
 
 /**
- * DeleteSandbox starts an async delete operation. The UI must gate this
- * behind typed-name confirmation; on success the local row is flagged
- * deleted so it is kept for history rather than marked missing.
+ * DeleteSandbox destroys a sprite and its filesystem. This is irreversible.
+ * On success the cached row is flagged deleted (kept for history) and the
+ * dashboard is republished so the box drops out of the active list.
  */
-export function DeleteSandbox(id: string): $CancellablePromise<$models.Operation> {
+export function DeleteSandbox(id: string): $CancellablePromise<void> {
     return $Call.ByID(1761356640, id);
 }
 
 /**
- * DeleteSnapshot removes one snapshot permanently (synchronous; fast call).
+ * ExposePort points the box's http service at a port so the box's URL serves the
+ * app running there. Every sprite has a default `http` service (port 8080) that
+ * serves its URL and cannot be deleted, but it can be changed — this repoints it.
+ * When a command is given, Sprites runs it to start the server; when blank, the
+ * URL routes to a server that is already running in the box.
  */
-export function DeleteSnapshot(boxID: string, snapshotID: string): $CancellablePromise<void> {
-    return $Call.ByID(430216641, boxID, snapshotID);
+export function ExposePort(id: string, req: $models.ExposePortRequest): $CancellablePromise<void> {
+    return $Call.ByID(3223165405, id, req);
 }
 
 /**
- * GetBoxLogs returns recent structured log lines for a box, capped at limit.
- */
-export function GetBoxLogs(id: string, limit: number): $CancellablePromise<$models.LogView[] | null> {
-    return $Call.ByID(1787017716, id, limit);
-}
-
-/**
- * GetBoxRuns returns the run history for a box, newest first.
- */
-export function GetBoxRuns(id: string): $CancellablePromise<$models.RunView[] | null> {
-    return $Call.ByID(1543673329, id);
-}
-
-/**
- * GetSandbox returns stored metadata plus a live fetch of the box. When the
- * live fetch fails but the row exists locally, the cached view is still
- * returned with DetailError set.
- */
-export function GetSandbox(id: string): $CancellablePromise<$models.SandboxDetail> {
-    return $Call.ByID(1684436925, id);
-}
-
-/**
- * KeyStored reports whether a Box API key exists in the macOS keychain.
+ * KeyStored reports whether a Sprites token exists in the macOS keychain.
  */
 export function KeyStored(): $CancellablePromise<boolean> {
     return $Call.ByID(1667685702);
 }
 
 /**
- * ListSnapshots returns the local snapshot registry instantly — no API calls.
- * The registry is kept warm by RefreshSnapshots and by completed operations,
- * and survives source-box deletion.
- */
-export function ListSnapshots(): $CancellablePromise<$models.SnapshotView[] | null> {
-    return $Call.ByID(606727927);
-}
-
-/**
- * OpenTerminal opens an SSH session to the box in Terminal.app.
+ * OpenTerminal opens an SSH session to the sprite in Terminal.app.
  */
 export function OpenTerminal(id: string): $CancellablePromise<void> {
     return $Call.ByID(1295602470, id);
 }
 
 /**
- * PauseSandbox starts an async pause operation. Keep-alive boxes cannot be
- * paused (Upstash Box constraint).
- */
-export function PauseSandbox(id: string): $CancellablePromise<$models.Operation> {
-    return $Call.ByID(203637791, id);
-}
-
-/**
- * RecentOperations returns recent operation history from the local store.
- */
-export function RecentOperations(limit: number): $CancellablePromise<$models.Operation[] | null> {
-    return $Call.ByID(40405959, limit);
-}
-
-/**
- * RefreshSnapshots aggregates snapshots from the API across live boxes plus
- * locally retained ones, merges them into the registry, publishes the change
- * event, and returns the fresh list. Boxes whose snapshot list fails are
- * skipped rather than fatal; an empty aggregate never purges the registry.
- */
-export function RefreshSnapshots(): $CancellablePromise<$models.SnapshotView[] | null> {
-    return $Call.ByID(1999283042);
-}
-
-/**
- * ResumeSandbox starts an async resume operation for a paused box.
- */
-export function ResumeSandbox(id: string): $CancellablePromise<$models.Operation> {
-    return $Call.ByID(669640112, id);
-}
-
-/**
- * SSHInfo returns the attach command for a box and whether the registered
- * SSH private key is missing, so the UI can show remediation hints.
+ * SSHInfo returns the attach command for a sprite and whether the SSH private
+ * key is missing, so the UI can show remediation hints. The command is only
+ * buildable once the organization slug has been learned from the API.
  */
 export function SSHInfo(id: string): $CancellablePromise<$models.SSHInfo> {
     return $Call.ByID(1794300104, id);
 }
 
 /**
- * SaveBoxKey stores the Box API key in the macOS keychain. It is never
- * written to SQLite or logs; environment variables take precedence at
- * startup when set.
+ * SaveSpritesToken stores the Sprites organization token in the macOS
+ * keychain. It is never written to SQLite or logs; environment variables take
+ * precedence at startup when set.
  */
-export function SaveBoxKey(key: string): $CancellablePromise<void> {
-    return $Call.ByID(4239209475, key);
+export function SaveSpritesToken(token: string): $CancellablePromise<void> {
+    return $Call.ByID(25284808, token);
 }
 
 /**
- * SaveSettings validates and persists settings, applies the poll interval to
- * the running loop immediately, and returns the effective settings.
+ * ServingPort returns the port the box's public URL serves — the port of its
+ * default `http` service. The detail panel shows it so you can confirm which
+ * port a box is exposing.
  */
-export function SaveSettings(req: $models.AppSettings): $CancellablePromise<$models.AppSettings> {
-    return $Call.ByID(2572617870, req);
-}
-
-/**
- * Settings returns the effective app settings, applying defaults for unset or
- * invalid stored values.
- */
-export function Settings(): $CancellablePromise<$models.AppSettings> {
-    return $Call.ByID(3692459027);
-}
-
-/**
- * TakeSnapshot starts an async snapshot operation for a box. An empty name
- * gets an auto-generated one. Completion arrives via operation:updated once
- * the snapshot reaches a terminal state; the registry gains the row as soon
- * as it is ready.
- */
-export function TakeSnapshot(id: string, name: string): $CancellablePromise<$models.Operation> {
-    return $Call.ByID(2001121733, id, name);
-}
-
-/**
- * UpdateSandboxMetadata persists app-owned metadata for a box (display name,
- * notes, tags, pin) and republishes the dashboard so the table reflects it
- * immediately. Fails with sql.ErrNoRows when the box is unknown locally.
- */
-export function UpdateSandboxMetadata(id: string, displayName: string, notes: string, tags: string, pinned: boolean): $CancellablePromise<void> {
-    return $Call.ByID(562785783, id, displayName, notes, tags, pinned);
+export function ServingPort(id: string): $CancellablePromise<number> {
+    return $Call.ByID(2991126197, id);
 }

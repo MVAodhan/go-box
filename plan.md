@@ -307,8 +307,51 @@ Each milestone is intentionally small so a human reviewer can inspect the diff c
         refreshed on operation events via a tick counter.
 - [ ] Packaging (`wails3 build`, macOS `.app` polish) and edge-case walkthrough.
       **(user action)** — `build/config.yml` metadata refreshed (Upstash wording,
-      version 0.1.0); run `wails3 task package` and walk the edge cases in the
-      M4 checklist.
+      version 0.1.0); run `wails3 task package` and walk the M4 checklist.
+
+### M5 — Migrate the engine from Upstash Box to Fly Sprites ✅ (2026-12-21)
+- [x] Replace `internal/upstash/` with `internal/sprites/`, a thin adapter over the
+      official Go SDK `github.com/superfly/sprites-go/v2` (Sprites 2). The SDK's wire
+      types stay inside the package; the service layer sees app-facing
+      `Sprite`/`Checkpoint`/`LogEntry` types and classified errors.
+      - Domain mapping: box ID → sprite **name** (the API identity, and the store key);
+        `creating/idle/running/paused/error/deleted` → `running/warm/suspended/cold/
+        error/deleting`; Pause/Resume → Stop/Start (NDJSON streams, drained to
+        completion); keepAlive → `auto_idle: false` ("keep awake"); Snapshots →
+        **checkpoints**; create-from-snapshot → **fork**; logs → bounded non-following
+        log stream.
+      - Dropped (no Sprites equivalent): agent harnesses/models, the runs viewer, and
+        the keep-alive pause guard. Sprites use connectors/exec for agent work instead.
+- [x] Store migration `0003_sprites.sql`: drop `runtime/size/agent/keep_alive`, add
+      `image/cpus/ram_gb/disk_gb/url`. Old Upstash rows keep their metadata and are
+      marked `missing` by the first reconcile against the Sprites API.
+- [x] Rewire the service layer (`service_*.go`), `main.go`, `internal/keychain`
+      (account `sprites_token`), and `internal/terminal` (SSH via
+      `<name>--default--<org>@sprites.dev` using the user's own key; org slug cached
+      from the API).
+- [x] Adapt the frontend: sprite status badges, create modal (name/image/vCPU/RAM/disk/
+      keep-awake, fork-from-checkpoint mode), settings (default vCPU/RAM/disk + token
+      keychain), delete confirmation types the sprite **name**, logs-only observability.
+- [ ] **User verification:** run `go mod tidy` then `wails3 dev`; regenerate bindings and
+      confirm the dashboard, create, and SSH handoff against a live Sprites 2 organization.
+      (Superseded by the M6 trim below.)
+
+### M6 — Trim to a minimal create + SSH-terminal app ✅ (2026-12-21)
+- [x] Reduced the feature set to **create a sandbox** and **open it in a terminal over
+      SSH**, per the user's request to keep the core flow small and reviewable.
+- [x] Removed: snapshots/checkpoints (service + store + UI), logs/observability,
+      start/stop/delete lifecycle, metadata editing, activity/operation history, and the
+      settings modal's poll-interval + resource defaults (Settings now manages only the
+      Sprites token keychain).
+- [x] Trimmed `internal/sprites/` to List/Get/Create; trimmed `internal/store/` to
+      `db.go` + `boxes.go` (Reconcile/Records/Record); removed the operations/settings/
+      snapshots store files and the observability/snapshots service files.
+- [x] The SQLite schema (migrations 0001–0003) is unchanged — the operations/settings/
+      snapshots tables and the boxes metadata columns remain, so re-adding features is
+      mostly service/UI work.
+- [ ] **User verification:** run `go mod tidy` then `wails3 dev`; confirm the dashboard
+      lists sprites, create works, and Open terminal / Copy SSH command work against a
+      live Sprites 2 organization.
 
 ---
 
@@ -366,16 +409,21 @@ source-box deletion, and source names resolve via a LEFT JOIN on the boxes
 cache.
 
 ### Next agent: pick up here
-All planned milestones (M0–M4) are implemented. The user verifies M4 (snapshots,
-logs/runs viewer) and runs `wails3 task package` for the macOS `.app`. Candidate
-follow-ups if requested:
-1. **In-app agent runs (stretch goal):** see section 9 for verified wire facts,
-   an implementation sketch, and the triggers that justify building it
-   (deliberately deferred; orchestrator-first product decision).
-2. Init-command field exposure in the create modal (API supports `init_command`;
-   client already sends it when set).
-3. Capture live API JSON over the synthetic samples using the curl commands in
-   `docs/samples/README.md`.
+All planned milestones (M0–M6) are implemented. M5 swapped the engine from Upstash Box
+to Fly Sprites; M6 trimmed the app to a minimal **create + SSH-terminal** flow. The user
+verifies M6 (run `go mod tidy`, then `wails3 dev`) and runs `wails3 task package` for the
+macOS `.app`. Candidate follow-ups if requested (re-add the trimmed features):
+1. **Start/stop + delete** lifecycle (the SDK exposes Start/Stop/Suspend/Delete; only
+   Create is wired today). Delete should return behind typed-name confirmation.
+2. **Snapshots/checkpoints** (the SDK's Checkpoints service + Fork) and the local
+   registry — the `snapshots` table and migration 0002 are still in place.
+3. **Logs** viewer (the SDK's `Sprites.Logs` stream).
+4. **Metadata + activity** (the `boxes` metadata columns and `operations` table remain).
+5. **In-app agent runs (stretch goal):** see section 9. Sprites have no built-in
+   agent-run API like Upstash did; an equivalent would drive `Sprites.Exec` or
+   connectors instead. Deliberately deferred.
+6. Delete the stale `docs/samples/` Upstash JSON samples and `notes.md` (Upstash
+   agent-env research) once the user confirms they are no longer wanted.
 
 ### Standing conventions (follow these)
 - **Never run `go build` or `wails3 build` as the agent:** always ask the user to run
@@ -383,18 +431,15 @@ follow-ups if requested:
 - **No automated tests;** every milestone ends with a Reviewer's Guide and a numbered
   manual verification checklist (section 7).
 - **Cloud-only:** no local sandboxes, no local workspace bind-mounts.
-- **Upstash Box owns runtime truth;** SQLite (`~/.gobox.db`, override `GO_BOX_DB`) owns
+- **Fly Sprites owns runtime truth;** SQLite (`~/.gobox.db`, override `GO_BOX_DB`) owns
   app metadata + cache; **no secrets in SQLite**.
 - **Environment variables:** app-specific env vars use the `GO_BOX_` prefix (not
-  `GO_SBX_*`).
+  `GO_SBX_*`). The Sprites token uses `SPRITES_TOKEN` (SDK convention).
 - **Wails slice bindings:** Go slices bind as `T[] | null` in TypeScript — always
   coalesce (`list ?? []`) before passing into state setters.
-- **Agent harness config:** models are provider-prefixed strings (`<provider>/<model>`;
-  OpenRouter uses `openrouter/<vendor>/<model>`); each harness accepts specific model
-  families (see `MODEL_SUGGESTIONS` in `frontend/src/components/ui.ts`). Provider API
-  keys live in the Upstash Console (saved per provider) — the app never sends or stores
-  them; omitting a box-level key makes runs use the saved one (verified against
-  https://upstash.com/docs/box/overall/agent#api-keys, 2026-12-14).
+- **Sprites identity:** a sprite's **name** is its identity, hostname, and the store key;
+  every API endpoint takes the name, not the UUID. Names start with a letter or digit,
+  allow letters/digits/`_`/`.`/`-`, max 64 bytes, no `--`.
 - **Human-reviewable code:** small files (~80–200 lines), shallow functions, single
   responsibility per file (section 4).
 - **Destructive actions** (`Delete`) require explicit confirmation in a modal:

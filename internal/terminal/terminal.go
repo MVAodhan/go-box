@@ -1,6 +1,11 @@
-// Package terminal opens interactive SSH sessions to Upstash Boxes in the
+// Package terminal opens interactive SSH sessions to Fly Sprites in the
 // user's macOS Terminal.app. It is intentionally tiny: build the command,
-// check the key exists, hand off to osascript.
+// check a key exists, hand off to osascript.
+//
+// Every sprite is reachable over SSH at NAME--default--ORG@sprites.dev using
+// the user's own SSH key (docs.fly.io/sprites/sprites-2/ssh). The first
+// connection with a new key prints a code and URL to approve it for the
+// organization; after that the key works without asking again.
 package terminal
 
 import (
@@ -11,34 +16,44 @@ import (
 	"strings"
 )
 
-// KeyPath is the conventional location of the registered SSH private key.
-const KeyPath = "~/.ssh/upstash_box"
+// SSHHost is the Sprites SSH endpoint.
+const SSHHost = "sprites.dev"
 
-// Command builds the SSH attach command for a box on the given host.
-func Command(host, boxID string) string {
-	return fmt.Sprintf("ssh -i %s %s@%s", KeyPath, boxID, host)
+// keyCandidates are the default private keys ssh tries when no -i is given.
+var keyCandidates = []string{
+	"~/.ssh/id_ed25519",
+	"~/.ssh/id_rsa",
+	"~/.ssh/id_ecdsa",
 }
 
-// KeyMissing reports whether the SSH private key file does not exist yet.
+// Command builds the SSH attach command for a sprite in the given org.
+func Command(spriteName, org string) string {
+	return fmt.Sprintf("ssh %s--default--%s@%s", spriteName, org, SSHHost)
+}
+
+// KeyMissing reports whether none of the default SSH private keys exist yet.
 func KeyMissing() bool {
-	path, err := expandHome(KeyPath)
-	if err != nil {
-		return true
+	for _, candidate := range keyCandidates {
+		path, err := expandHome(candidate)
+		if err != nil {
+			continue
+		}
+		if _, err := os.Stat(path); err == nil {
+			return false
+		}
 	}
-	_, err = os.Stat(path)
-	return err != nil
+	return true
 }
 
-// Open runs the SSH attach command for a box in Terminal.app via osascript.
-// It returns a remediation error when the SSH key is missing.
-func Open(host, boxID string) error {
+// Open runs the SSH attach command for a sprite in Terminal.app via osascript.
+// It returns a remediation error when no SSH key is found.
+func Open(spriteName, org string) error {
 	if KeyMissing() {
 		return fmt.Errorf(
-			"SSH key %s not found — register a public key in the Upstash Console and save the private key there",
-			KeyPath,
+			"no SSH key found — run ssh-keygen to create one, then connect once to approve it for your Fly organization",
 		)
 	}
-	cmd := Command(host, boxID)
+	cmd := Command(spriteName, org)
 	script := fmt.Sprintf(
 		"tell application \"Terminal\"\nactivate\ndo script \"%s\"\nend tell",
 		escapeAppleScript(cmd),

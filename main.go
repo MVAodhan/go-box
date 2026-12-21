@@ -8,8 +8,8 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"go-sbx/internal/keychain"
+	"go-sbx/internal/sprites"
 	"go-sbx/internal/store"
-	"go-sbx/internal/upstash"
 )
 
 // Wails uses Go's `embed` package to embed the frontend files into the binary.
@@ -32,17 +32,17 @@ func main() {
 	defer st.Close()
 
 	// Key precedence: environment variable first, macOS keychain second.
-	var cfg upstash.Config
-	if os.Getenv(upstash.EnvAPIKey) == "" {
+	var cfg sprites.Config
+	if os.Getenv(sprites.EnvToken) == "" {
 		if k, err := keychain.Lookup(); err == nil && k != "" {
-			cfg.APIKey = k
+			cfg.Token = k
 		}
 	}
-	sandboxSvc := NewSandboxService(st, upstash.NewClient(cfg))
+	sandboxSvc := NewSandboxService(st, sprites.NewClient(cfg))
 
 	app := application.New(application.Options{
 		Name:        "Go Box",
-		Description: "Orchestrate cloud sandboxes on Upstash Box",
+		Description: "Orchestrate cloud sandboxes on Fly Sprites",
 		Services: []application.Service{
 			application.NewService(sandboxSvc),
 		},
