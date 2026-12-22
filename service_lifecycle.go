@@ -37,7 +37,11 @@ func (s *SandboxService) CreateSandbox(req CreateRequest) error {
 	}); err != nil {
 		return err
 	}
+	piErr := s.configurePi(ctx, req.Name)
 	s.reconcileAndPublish()
+	if piErr != nil {
+		return fmt.Errorf("sandbox created, but failed to configure Pi: %w", piErr)
+	}
 	return nil
 }
 
