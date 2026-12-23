@@ -14,6 +14,7 @@ interface Props {
 export function ExposePortModal({ id, onClose, onExposed }: Props) {
   const [port, setPort] = useState('')
   const [command, setCommand] = useState('')
+  const [isPublic, setIsPublic] = useState(false)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -26,6 +27,7 @@ export function ExposePortModal({ id, onClose, onExposed }: Props) {
     const req: ExposePortRequest = {
       port: portNum,
       command: command.trim(),
+      public: isPublic,
     }
     setBusy(true)
     setErr('')
@@ -68,6 +70,15 @@ export function ExposePortModal({ id, onClose, onExposed }: Props) {
           <span className="muted hint">
             Leave blank to route to a server already running in the box.
           </span>
+        </label>
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={isPublic}
+            onChange={(e) => setIsPublic(e.target.checked)}
+          />
+          <span className="switch" aria-hidden="true" />
+          Make URL public <span className="muted">(no token required; anyone with the URL can reach it)</span>
         </label>
         {err && <p className="error">{err}</p>}
         <div className="modal-actions">

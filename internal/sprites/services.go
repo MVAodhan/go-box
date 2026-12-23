@@ -48,6 +48,25 @@ func (c *Client) SetService(ctx context.Context, spriteName, serviceName string,
 	return nil
 }
 
+// SetURLPublic makes the sprite's URL publicly accessible without a token. The
+// URL is served by the default `http` service; this sets the sprite's URL auth
+// to `public`. URL settings are sent as a sprite update of their own (they
+// answer with JSON, unlike the NDJSON stream other updates use).
+func (c *Client) SetURLPublic(ctx context.Context, name string) error {
+	if err := c.guard(); err != nil {
+		return err
+	}
+	_, err := c.sdk.Sprites.Update(ctx, name, spritesapi.SpriteUpdateParams{
+		URLSettings: spritesapi.URLSettingsUpdateRequest{
+			Auth: spritesapi.URLAuthPublic,
+		},
+	})
+	if err != nil {
+		return classify(err, "PUT /sprites/"+name)
+	}
+	return nil
+}
+
 // ServingPort returns the port the sprite's default `http` service listens on —
 // the port the sprite's public URL serves. Sprites defaults this to 8080, and it
 // changes when a port is exposed via SetService. It reads the single service

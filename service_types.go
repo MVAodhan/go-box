@@ -47,13 +47,15 @@ type CreateRequest struct {
 	KeepAwake bool    `json:"keepAwake"`
 }
 
-// ExposePortRequest is the expose-port dialog payload. Port is required — it is
-// the port inside the box the box's URL should serve. Command is optional: when
+// ExposePortRequest is the expose-port dialog payload. Port is required — it is the
+// port inside the box the box's URL should serve. Command is optional: when
 // set, Sprites runs it to start the server; when blank, the URL routes to a
-// server that is already running in the box.
+// server that is already running in the box. Public, when true, also makes the
+// box's URL publicly accessible without a token.
 type ExposePortRequest struct {
 	Port    int64  `json:"port"`
 	Command string `json:"command"`
+	Public  bool   `json:"public"`
 }
 
 // SSHInfo carries the SSH attach command for a sprite plus remediation state

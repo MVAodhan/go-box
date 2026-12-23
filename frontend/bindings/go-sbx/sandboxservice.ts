@@ -54,7 +54,8 @@ export function DeleteSandbox(id: string): $CancellablePromise<void> {
  * app running there. Every sprite has a default `http` service (port 8080) that
  * serves its URL and cannot be deleted, but it can be changed — this repoints it.
  * When a command is given, Sprites runs it to start the server; when blank, the
- * URL routes to a server that is already running in the box.
+ * URL routes to a server that is already running in the box. When Public is set,
+ * the box's URL is also made publicly accessible (no token required).
  */
 export function ExposePort(id: string, req: $models.ExposePortRequest): $CancellablePromise<void> {
     return $Call.ByID(3223165405, id, req);
