@@ -1,7 +1,17 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (&:is(.dark *));
+
 :root {
     color-scheme: dark;
     --bg: #06070f;
     --fg: #e8eaf2;
+    /* App palette (dark-only UI). shadcn's init wrote its light-theme values
+       here; restored so cards, borders and the accent keep their intended
+       look. The shadcn tokens below remain available for its components. */
     --muted: #9aa1b5;
     --card: #10131f;
     --border: #232838;
@@ -12,6 +22,34 @@
     --tabbar: #14161e;
     --tab-active: #262b38;
     --tab-active-border: #3a4152;
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --input: oklch(0.922 0 0);
+    --ring: oklch(0.708 0 0);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --radius: 0.625rem;
+    --sidebar: oklch(0.985 0 0);
+    --sidebar-foreground: oklch(0.145 0 0);
+    --sidebar-primary: oklch(0.205 0 0);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.97 0 0);
+    --sidebar-accent-foreground: oklch(0.205 0 0);
+    --sidebar-border: oklch(0.922 0 0);
+    --sidebar-ring: oklch(0.708 0 0);
 }
 
 * {
@@ -32,20 +70,189 @@ body {
     height: 100%;
 }
 
-.container {
-    max-width: 960px;
+/* App shell: collapsible left panel holding the box cards, right-hand pane
+   holding the detail view and configuration. */
+.shell {
+    display: flex;
+    height: 100%;
+    position: relative;
+}
+
+.sidebar {
+    width: 300px;
+    flex-shrink: 0;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    /* top padding keeps content clear of the macOS window controls */
+    padding: 40px 12px 48px;
+    border-right: 1px solid var(--border);
+    background: var(--card);
+    overflow: hidden;
+}
+
+/* The toggle switch is right-pinned by default (view bar); in the sidebar it
+   should sit flush left with the other controls. */
+.sidebar .toggle {
+    margin-left: 0;
+}
+
+.sidebar-head {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+/* Pinned to the top-right corner, opposite the window controls. */
+.sidebar-actions {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    display: flex;
+    gap: 6px;
+}
+
+.sidebar-action {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.sidebar-action:hover {
+    color: var(--fg);
+    border-color: var(--fg);
+}
+
+/* Marks the settings action while the configuration view is open. */
+.sidebar-action-active {
+    color: var(--fg);
+    border-color: var(--accent);
+}
+
+.sidebar-list {
+    flex: 1;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    /* bottom padding keeps the last card clear of the floating toggle */
+    padding: 2px 4px 44px;
+    /* scrollable, but with the scrollbar hidden */
+    scrollbar-width: none;
+}
+
+.sidebar-list::-webkit-scrollbar {
+    display: none;
+}
+
+.sidebar-empty {
+    padding: 8px 6px;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.sb-card {
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    padding: 10px 12px;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    text-align: left;
+}
+
+.sb-card:hover {
+    border-color: var(--tab-active-border);
+    background: rgba(91, 140, 255, 0.05);
+}
+
+.sb-card-selected {
+    border-color: var(--accent);
+    background: rgba(91, 140, 255, 0.1);
+}
+
+.sb-card-missing {
+    opacity: 0.55;
+}
+
+.sb-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.sb-card-name {
+    font-weight: 500;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sb-card-image {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.78rem;
+}
+
+.sb-card-meta {
+    font-size: 0.75rem;
+}
+
+/* Floating panel toggle pinned to the bottom-left corner, editor-style. */
+.sidebar-toggle {
+    position: absolute;
+    left: 10px;
+    bottom: 10px;
+    z-index: 20;
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--tabbar);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.sidebar-toggle:hover {
+    color: var(--fg);
+    border-color: var(--fg);
+}
+
+.content {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+}
+
+.content-inner {
+    max-width: 860px;
     margin: 0 auto;
-    padding: 32px 24px 48px;
-    min-height: 100vh;
+    padding: 24px 28px 32px;
+    min-height: 100%;
     display: flex;
     flex-direction: column;
 }
 
-.title {
-    margin: 0;
-    font-size: 1.6rem;
-    letter-spacing: -0.02em;
-}
 
 .subtitle {
     margin: 6px 0 0;
@@ -53,18 +260,6 @@ body {
     font-size: 0.9rem;
 }
 
-.topbar {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 20px;
-}
-
-.topbar-actions {
-    display: flex;
-    gap: 8px;
-}
 
 .btn {
     background: var(--accent);
@@ -151,56 +346,6 @@ body {
     text-align: left;
 }
 
-.sandbox-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.9rem;
-    table-layout: fixed;
-}
-
-/* Column widths: the name fits typical names on one line, a compact state,
-   a constrained (truncated) image at roughly half width, a readable size,
-   and last seen. */
-.col-name {
-    width: 12%;
-}
-
-.col-state {
-    width: 11%;
-}
-
-.col-image {
-    width: 27%;
-}
-
-.col-size {
-    width: 20%;
-}
-
-.col-seen {
-    width: 20%;
-}
-
-/* The name stays on one line; very long names truncate with a hover tooltip. */
-.cell-name {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    padding-right: 16px;
-}
-
-/* State header and pill are left-aligned and share the column's padding. */
-.cell-state {
-    text-align: left;
-    white-space: nowrap;
-}
-
-/* Image cell: truncated reference on the left, copy button aligned right. */
-.image-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
 
 .image-text {
     flex: 1;
@@ -227,43 +372,6 @@ body {
     border-color: var(--fg);
 }
 
-/* Size/hardware reads left-aligned on its own lines. */
-.cell-size {
-    text-align: left;
-}
-
-.sandbox-table th {
-    text-align: left;
-    color: var(--muted);
-    font-weight: 500;
-    font-size: 0.78rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    padding: 8px 10px;
-    border-bottom: 1px solid var(--border);
-}
-
-.sandbox-table td {
-    padding: 10px;
-    border-bottom: 1px solid var(--border);
-    vertical-align: middle;
-}
-
-.sandbox-table tbody tr {
-    cursor: pointer;
-}
-
-.sandbox-table tbody tr:hover {
-    background: rgba(91, 140, 255, 0.06);
-}
-
-.row-selected {
-    background: rgba(91, 140, 255, 0.1);
-}
-
-.row-missing td {
-    opacity: 0.55;
-}
 
 .badge {
     display: inline-block;
@@ -475,47 +583,6 @@ code {
     font-size: 0.9em;
 }
 
-/* Segmented pill tabs: a rounded container holding rounded tab pills; the
-   active pill is raised with a subtle outline (design reference provided). */
-/* One row holding the tab bar (left) and view options (right). */
-.view-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 20px;
-}
-
-.tabs {
-    display: inline-flex;
-    gap: 4px;
-    padding: 4px;
-    background: var(--tabbar);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-}
-
-.tab {
-    background: transparent;
-    border: 1px solid transparent;
-    border-radius: 9px;
-    color: var(--muted);
-    padding: 8px 20px;
-    font-size: 0.9rem;
-    cursor: pointer;
-}
-
-.tab:hover:not(.tab-active) {
-    color: var(--fg);
-    background: rgba(255, 255, 255, 0.04);
-}
-
-.tab-active {
-    color: var(--fg);
-    font-weight: 500;
-    background: var(--tab-active);
-    border-color: var(--tab-active-border);
-}
 
 .toggle {
     display: inline-flex;
@@ -573,29 +640,29 @@ code {
     outline-offset: 2px;
 }
 
-.toolbar {
+.sidebar-tools {
     display: flex;
+    flex-direction: column;
     gap: 8px;
-    margin-bottom: 12px;
 }
 
-.toolbar .search {
-    flex: 1;
-    min-width: 0;
-}
-
-.toolbar input,
-.toolbar select {
+.sidebar-tools input,
+.sidebar-tools select {
     background: #1a1f2e;
     border: 1px solid var(--border);
     border-radius: 8px;
     color: var(--fg);
     padding: 7px 10px;
     font-size: 0.85rem;
+    width: 100%;
 }
 
-.toolbar select {
-    width: auto;
+.card h3 {
+    margin: 14px 0 4px;
+    font-size: 0.85rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
 }
 
 .edit-form {
@@ -633,4 +700,95 @@ code {
 
 select {
     padding: 6px;
+}
+
+@theme inline {
+    --font-heading: var(--font-sans);
+    --font-sans: 'Geist Variable', sans-serif;
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+.dark {
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.985 0 0);
+    --card: oklch(0.205 0 0);
+    --card-foreground: oklch(0.985 0 0);
+    --popover: oklch(0.205 0 0);
+    --popover-foreground: oklch(0.985 0 0);
+    --primary: oklch(0.922 0 0);
+    --primary-foreground: oklch(0.205 0 0);
+    --secondary: oklch(0.269 0 0);
+    --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.269 0 0);
+    --muted-foreground: oklch(0.708 0 0);
+    --accent: oklch(0.269 0 0);
+    --accent-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 10%);
+    --input: oklch(1 0 0 / 15%);
+    --ring: oklch(0.556 0 0);
+    --chart-1: oklch(0.87 0 0);
+    --chart-2: oklch(0.556 0 0);
+    --chart-3: oklch(0.439 0 0);
+    --chart-4: oklch(0.371 0 0);
+    --chart-5: oklch(0.269 0 0);
+    --sidebar: oklch(0.205 0 0);
+    --sidebar-foreground: oklch(0.985 0 0);
+    --sidebar-primary: oklch(0.488 0.243 264.376);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent-foreground: oklch(0.985 0 0);
+    --sidebar-border: oklch(1 0 0 / 10%);
+    --sidebar-ring: oklch(0.556 0 0);
+}
+
+@layer base {
+    * {
+        @apply border-border outline-ring/50;
+    }
+
+    body {
+        @apply bg-background text-foreground;
+    }
+
+    html {
+        @apply font-sans;
+    }
 }
