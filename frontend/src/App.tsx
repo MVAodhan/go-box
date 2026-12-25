@@ -5,11 +5,13 @@ import type { DashboardState, SandboxView, SSHInfo } from '../bindings/go-sbx'
 import { SandboxesChanged } from '../bindings/events'
 import { CreateModal } from './components/CreateModal'
 import { DeleteModal } from './components/DeleteModal'
+import { ExecConsole } from './components/ExecConsole'
 import { DetailPanel } from './components/DetailPanel'
 import { ExposePortModal } from './components/ExposePortModal'
 import { SandboxList } from './components/SandboxList'
 import { SettingsPanel } from './components/SettingsPanel'
-import { formatTime, STATES } from './components/ui'
+import { STATES } from './components/ui'
+import { GearIcon, XIcon } from './components/icons'
 
 function App() {
   const [state, setState] = useState<DashboardState | null>(null)
@@ -20,6 +22,7 @@ function App() {
 
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [showConfig, setShowConfig] = useState(false)
+  const [detailsOpen, setDetailsOpen] = useState(false)
   const [showRemoved, setShowRemoved] = useState(false)
   const [query, setQuery] = useState('')
   const [stateFilter, setStateFilter] = useState('')
@@ -56,6 +59,7 @@ function App() {
   const openDetail = (id: string) => {
     setSelected(id)
     setShowConfig(false)
+    setDetailsOpen(true)
     setSshNotice('')
     SandboxService.SSHInfo(id)
       .then(setSshInfo)
@@ -68,6 +72,7 @@ function App() {
     setSshInfo(null)
     setSshNotice('')
   }
+
 
   const openTerminal = () => {
     setSshNotice('')
@@ -154,20 +159,7 @@ function App() {
               title={showConfig ? 'Hide configuration' : 'Configuration'}
               onClick={() => setShowConfig((v) => !v)}
             >
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-              </svg>
+              <GearIcon />
             </button>
           </div>
           <div className="sidebar-head">
@@ -244,43 +236,74 @@ function App() {
             </div>
           )}
 
+          {!state && !loadError && <p className="muted">Loading…</p>}
+
           {showConfig ? (
-            <SettingsPanel />
+            <div className="content-scroll">
+              <SettingsPanel />
+            </div>
+          ) : selectedView ? (
+            <ExecConsole
+              key={selectedView.id}
+              sandboxId={selectedView.id}
+              sandboxName={selectedView.name || selectedView.id}
+            />
           ) : (
-            <>
-              {!state && !loadError && <p className="muted">Loading…</p>}
-
-              {selected && selectedView ? (
-                <DetailPanel
-                  key={selected}
-                  view={selectedView}
-                  sshInfo={sshInfo}
-                  sshNotice={sshNotice}
-                  servingPort={servingPort}
-                  onOpenTerminal={openTerminal}
-                  onExposePort={() => setShowExposePort(true)}
-                  onDelete={() => setDeleteTarget(selectedView)}
-                  onClose={closeDetail}
-                />
-              ) : (
-                state && (
-                  <section className="card empty">
-                    <h2>No box selected</h2>
-                    <p>Pick a box in the left panel to inspect it and manage its port.</p>
-                  </section>
-                )
-              )}
-            </>
+            state && (
+              <div className="content-empty muted">
+                Select a box in the left panel to open its console.
+              </div>
+            )
           )}
-
-          <footer className="footer">
-            <span className="muted">{health?.endpoint || 'api: not configured'}</span>
-            <span className="muted">
-              {state ? `fetched ${formatTime(state.fetchedAt)} · polling every ${state.pollIntervalSec ?? 5}s` : ''}
-            </span>
-          </footer>
         </div>
       </main>
+
+      {/* Right-hand drawer with the selected box's details and actions. */}
+      {detailsOpen && (
+        <aside className="details-drawer">
+          {selectedView ? (
+            <DetailPanel
+              key={selectedView.id}
+              view={selectedView}
+              sshInfo={sshInfo}
+              sshNotice={sshNotice}
+              servingPort={servingPort}
+              onOpenTerminal={openTerminal}
+              onExposePort={() => setShowExposePort(true)}
+              onDelete={() => setDeleteTarget(selectedView)}
+              onClose={() => setDetailsOpen(false)}
+            />
+          ) : (
+            <>
+              <div className="detail-head">
+                <h2>Details</h2>
+                <button
+                  className="detail-icon-btn"
+                  title="Close"
+                  onClick={() => setDetailsOpen(false)}
+                >
+                  <XIcon />
+                </button>
+              </div>
+              <div className="sidebar-empty muted">
+                Select a box in the left panel to see its details and actions.
+              </div>
+            </>
+          )}
+        </aside>
+      )}
+
+      {/* Gear toggle for the details drawer. Hidden while the drawer is open
+          (its X button closes it) and parked top-right while closed. */}
+      {!detailsOpen && (
+        <button
+          className="details-toggle details-toggle-closed"
+          title="Show the details panel"
+          onClick={() => setDetailsOpen(true)}
+        >
+          <GearIcon />
+        </button>
+      )}
 
       {showCreate && (
         <CreateModal onClose={() => setShowCreate(false)} onSubmitted={load} />

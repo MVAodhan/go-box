@@ -26,6 +26,16 @@ export interface DashboardState {
 }
 
 /**
+ * ExecResult is the outcome of a one-shot command run inside a box: the
+ * captured streams plus the exit status (0 when the command succeeded).
+ */
+export interface ExecResult {
+    "stdout": string;
+    "stderr": string;
+    "exitCode": number;
+}
+
+/**
  * ExposePortRequest is the expose-port dialog payload. Port is required — it is the
  * port inside the box the box's URL should serve. Command is optional: when
  * set, Sprites runs it to start the server; when blank, the URL routes to a

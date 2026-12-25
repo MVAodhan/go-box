@@ -215,10 +215,10 @@ body {
     font-size: 0.75rem;
 }
 
-/* Floating panel toggle pinned to the bottom-left corner, editor-style. */
-.sidebar-toggle {
+/* Floating panel toggles pinned to the bottom corners, editor-style. */
+.sidebar-toggle,
+.details-toggle {
     position: absolute;
-    left: 10px;
     bottom: 10px;
     z-index: 20;
     width: 30px;
@@ -233,7 +233,23 @@ body {
     cursor: pointer;
 }
 
-.sidebar-toggle:hover {
+.sidebar-toggle {
+    left: 10px;
+}
+
+.details-toggle {
+    right: 10px;
+}
+
+/* With the drawer closed the toggle parks in the top-right corner instead
+   of floating over the empty canvas at the bottom. */
+.details-toggle-closed {
+    top: 10px;
+    bottom: auto;
+}
+
+.sidebar-toggle:hover,
+.details-toggle:hover {
     color: var(--fg);
     border-color: var(--fg);
 }
@@ -241,16 +257,57 @@ body {
 .content {
     flex: 1;
     min-width: 0;
-    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
 }
 
 .content-inner {
-    max-width: 860px;
+    width: 100%;
+    max-width: 780px;
     margin: 0 auto;
-    padding: 24px 28px 32px;
-    min-height: 100%;
+    padding: 20px 24px 16px;
+    height: 100%;
+    min-height: 0;
     display: flex;
     flex-direction: column;
+}
+
+.content-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+}
+
+.content-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+.content-empty {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.92rem;
+}
+
+/* Right-hand drawer holding the selected box's details and actions. */
+.details-drawer {
+    width: 320px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 16px 12px 48px;
+    border-left: 1px solid var(--border);
+    background: var(--card);
+    overflow-y: auto;
+    scrollbar-width: none;
+}
+
+.details-drawer::-webkit-scrollbar {
+    display: none;
 }
 
 
@@ -416,12 +473,274 @@ body {
     gap: 12px;
 }
 
+/* Selected-box details rendered directly in the drawer without card chrome:
+   stacked blocks with breathing room between them. */
+.detail-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.detail-panel h2 {
+    margin: 0;
+    font-size: 1.05rem;
+}
+
+.detail-panel p {
+    margin: 0;
+    line-height: 1.6;
+}
+
 .detail-actions {
     display: flex;
     align-items: center;
     gap: 8px;
     flex-wrap: wrap;
-    margin: 10px 0;
+}
+
+/* Icon-only head controls (delete + close) beside the box name. */
+.detail-head-actions {
+    display: flex;
+    gap: 6px;
+}
+
+.detail-icon-btn {
+    width: 28px;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.detail-icon-btn:hover {
+    color: var(--fg);
+    border-color: var(--fg);
+}
+
+.detail-icon-danger {
+    color: var(--red);
+    border-color: rgba(248, 113, 113, 0.5);
+}
+
+.detail-icon-danger:hover {
+    color: var(--red);
+    border-color: var(--red);
+}
+
+/* One-shot command console: centered prompt before first run, full-height
+   scrollable thread with a pinned bottom composer once active. */
+.exec-stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+}
+
+.exec-stage-empty {
+    justify-content: center;
+    align-items: center;
+    padding-bottom: 48px;
+}
+
+.exec-hero {
+    width: 100%;
+    max-width: 680px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+}
+
+.exec-greeting {
+    margin: 0;
+    font-size: 1.4rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--fg);
+    text-align: center;
+}
+
+.exec-thread {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding: 16px 4px 24px;
+}
+
+.exec-thread::-webkit-scrollbar {
+    display: none;
+}
+
+.exec-turn {
+    gap: 14px;
+}
+
+.exec-user-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+}
+
+.exec-bubble {
+    margin: 0;
+    max-width: 80%;
+    background: #1a1f2e;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 10px 16px;
+    font-size: 0.88rem;
+    line-height: 1.5;
+    color: var(--fg);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.exec-reply {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+}
+
+.exec-out {
+    margin: 0;
+    font-size: 0.84rem;
+    line-height: 1.55;
+    color: var(--fg);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.exec-stderr {
+    color: var(--red);
+}
+
+.exec-msg-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 2px;
+}
+
+.exec-msg-actions-end {
+    justify-content: flex-end;
+}
+
+.exec-action-icon {
+    background: transparent;
+    border: none;
+    padding: 4px;
+    border-radius: 6px;
+    color: var(--muted);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.78rem;
+    line-height: 1;
+}
+
+.exec-action-icon:hover {
+    color: var(--fg);
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.exec-exit {
+    font-size: 0.75rem;
+    color: var(--muted);
+}
+
+.exec-exit-nonzero {
+    color: var(--red);
+}
+
+.exec-dock {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding-top: 8px;
+}
+
+.exec-composer-box {
+    width: 100%;
+    background: #141824;
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 14px 14px 10px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: border-color 0.15s;
+}
+
+.exec-composer-box:focus-within {
+    border-color: var(--tab-active-border);
+}
+
+.exec-input {
+    width: 100%;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: var(--fg);
+    font-size: 0.94rem;
+    font-family: inherit;
+    line-height: 1.5;
+    resize: none;
+    padding: 0;
+    max-height: 160px;
+}
+
+.exec-input::placeholder {
+    color: var(--muted);
+}
+
+.exec-composer-bar {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+}
+
+.exec-send {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    border: none;
+    background: rgba(91, 140, 255, 0.25);
+    color: rgba(255, 255, 255, 0.55);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: default;
+    transition: background 0.15s, color 0.15s;
+}
+
+.exec-send-ready {
+    background: var(--accent);
+    color: #fff;
+    cursor: pointer;
+}
+
+.exec-send-ready:hover {
+    filter: brightness(1.1);
+}
+
+.exec-footnote {
+    margin: 0;
+    font-size: 0.72rem;
+    opacity: 0.75;
 }
 
 .detail-grid {
@@ -565,15 +884,6 @@ body {
     color: var(--red);
 }
 
-.footer {
-    display: flex;
-    justify-content: space-between;
-    gap: 12px;
-    margin-top: auto;
-    /* pin to the bottom of the viewport */
-    padding-top: 24px;
-    font-size: 0.8rem;
-}
 
 code {
     background: #1a1f2e;

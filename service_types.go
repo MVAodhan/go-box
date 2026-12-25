@@ -58,6 +58,14 @@ type ExposePortRequest struct {
 	Public  bool   `json:"public"`
 }
 
+// ExecResult is the outcome of a one-shot command run inside a box: the
+// captured streams plus the exit status (0 when the command succeeded).
+type ExecResult struct {
+	Stdout   string `json:"stdout"`
+	Stderr   string `json:"stderr"`
+	ExitCode int    `json:"exitCode"`
+}
+
 // SSHInfo carries the SSH attach command for a sprite plus remediation state
 // for the registered SSH key.
 type SSHInfo struct {

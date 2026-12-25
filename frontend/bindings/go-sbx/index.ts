@@ -9,6 +9,7 @@ export {
 export type {
     CreateRequest,
     DashboardState,
+    ExecResult,
     ExposePortRequest,
     Health,
     SSHInfo,

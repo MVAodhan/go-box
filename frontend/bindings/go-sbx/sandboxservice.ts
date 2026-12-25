@@ -50,6 +50,15 @@ export function DeleteSandbox(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * ExecCommand runs a shell command once inside the sandbox and returns its
+ * captured output and exit status. The command goes through `sh -c`, so pipes
+ * and redirections work; a nonzero exit is data (ExitCode), not an error.
+ */
+export function ExecCommand(id: string, command: string): $CancellablePromise<$models.ExecResult> {
+    return $Call.ByID(3021825760, id, command);
+}
+
+/**
  * ExposePort points the box's http service at a port so the box's URL serves the
  * app running there. Every sprite has a default `http` service (port 8080) that
  * serves its URL and cannot be deleted, but it can be changed — this repoints it.
