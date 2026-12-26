@@ -18,6 +18,8 @@ func init() {
 	// Register typed events so the binding generator provides a strongly
 	// typed JS/TS API for them.
 	application.RegisterEvent[DashboardState]("sandboxes:changed")
+	application.RegisterEvent[TerminalOutputEvent]("terminal:output")
+	application.RegisterEvent[TerminalExitEvent]("terminal:exit")
 }
 
 const (
@@ -42,12 +44,19 @@ type SandboxService struct {
 	// pollSec is the current poll interval in seconds, read lock-free by the
 	// poll loop.
 	pollSec atomic.Int32
+
+	termMu    sync.Mutex
+	terminals map[string]*sprites.TerminalSession
 }
 
 // NewSandboxService creates the service around the persistence layer and API
 // client.
 func NewSandboxService(st *store.Store, client *sprites.Client) *SandboxService {
-	svc := &SandboxService{st: st, client: client}
+	svc := &SandboxService{
+		st:        st,
+		client:    client,
+		terminals: make(map[string]*sprites.TerminalSession),
+	}
 	svc.pollSec.Store(defaultPollIntervalSec)
 	return svc
 }

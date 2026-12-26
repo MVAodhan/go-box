@@ -110,3 +110,33 @@ export function SaveSpritesToken(token: string): $CancellablePromise<void> {
 export function ServingPort(id: string): $CancellablePromise<number> {
     return $Call.ByID(2991126197, id);
 }
+
+/**
+ * TerminalClose terminates an active terminal session and removes it from the map.
+ */
+export function TerminalClose(sessionID: string): $CancellablePromise<void> {
+    return $Call.ByID(2393526562, sessionID);
+}
+
+/**
+ * TerminalResize updates the remote PTY size to match xterm's fitted dimensions.
+ */
+export function TerminalResize(sessionID: string, rows: number, cols: number): $CancellablePromise<void> {
+    return $Call.ByID(2174155130, sessionID, rows, cols);
+}
+
+/**
+ * TerminalStart opens an interactive TTY exec session inside the sandbox and
+ * begins streaming its output via `terminal:output` / `terminal:exit` events.
+ * Returns the session ID used by TerminalWrite, TerminalResize, and TerminalClose.
+ */
+export function TerminalStart(id: string, rows: number, cols: number): $CancellablePromise<string> {
+    return $Call.ByID(1714805350, id, rows, cols);
+}
+
+/**
+ * TerminalWrite forwards raw keystrokes/bytes from xterm into the session's PTY.
+ */
+export function TerminalWrite(sessionID: string, data: string): $CancellablePromise<void> {
+    return $Call.ByID(3104481345, sessionID, data);
+}

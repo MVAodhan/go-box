@@ -13,5 +13,7 @@ export type {
     ExposePortRequest,
     Health,
     SSHInfo,
-    SandboxView
+    SandboxView,
+    TerminalExitEvent,
+    TerminalOutputEvent
 } from "./models.js";

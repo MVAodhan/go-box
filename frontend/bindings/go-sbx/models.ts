@@ -84,3 +84,22 @@ export interface SandboxView {
     "deleted": boolean;
     "lastSeenAt": string;
 }
+
+/**
+ * TerminalExitEvent notifies the frontend that an interactive terminal session
+ * has ended.
+ */
+export interface TerminalExitEvent {
+    "sessionId": string;
+    "exitCode": number;
+    "error": string;
+}
+
+/**
+ * TerminalOutputEvent streams a chunk of raw PTY bytes (base64-encoded so
+ * split UTF-8 sequences survive JSON transport intact) to the xterm frontend.
+ */
+export interface TerminalOutputEvent {
+    "sessionId": string;
+    "data": string;
+}

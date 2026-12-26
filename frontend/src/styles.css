@@ -743,6 +743,94 @@ body {
     opacity: 0.75;
 }
 
+/* Mode toggle (Console vs live Terminal) centered at the top of the canvas. */
+.mode-bar {
+    flex-shrink: 0;
+    display: flex;
+    justify-content: center;
+    margin-bottom: 12px;
+}
+
+.mode-switch {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    background: var(--tabbar);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.mode-btn {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    color: var(--muted);
+    padding: 4px 14px;
+    font-size: 0.8rem;
+    cursor: pointer;
+    transition: color 0.15s, background 0.15s, border-color 0.15s;
+}
+
+.mode-btn:hover:not(.mode-btn-active) {
+    color: var(--fg);
+}
+
+.mode-btn-active {
+    color: var(--fg);
+    font-weight: 500;
+    background: var(--tab-active);
+    border-color: var(--tab-active-border);
+}
+
+/* Full-height live xterm.js container. */
+.term-stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.term-status {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 0.8rem;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--card);
+    border: 1px solid var(--border);
+}
+
+.term-status-error {
+    color: var(--red);
+    border-color: rgba(248, 113, 113, 0.5);
+    background: rgba(248, 113, 113, 0.08);
+}
+
+.term-host {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    overflow: hidden;
+    border-radius: 10px;
+    padding: 6px 4px;
+}
+
+.term-host .xterm {
+    height: 100%;
+}
+
+.term-host .xterm-viewport {
+    scrollbar-width: none;
+}
+
+.term-host .xterm-viewport::-webkit-scrollbar {
+    display: none;
+}
+
 .detail-grid {
     display: grid;
     grid-template-columns: 140px 1fr;

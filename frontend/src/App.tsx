@@ -6,6 +6,7 @@ import { SandboxesChanged } from '../bindings/events'
 import { CreateModal } from './components/CreateModal'
 import { DeleteModal } from './components/DeleteModal'
 import { ExecConsole } from './components/ExecConsole'
+import { TerminalView } from './components/TerminalView'
 import { DetailPanel } from './components/DetailPanel'
 import { ExposePortModal } from './components/ExposePortModal'
 import { SandboxList } from './components/SandboxList'
@@ -23,6 +24,7 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [showConfig, setShowConfig] = useState(false)
   const [detailsOpen, setDetailsOpen] = useState(false)
+  const [interactionMode, setInteractionMode] = useState<'console' | 'terminal'>('console')
   const [showRemoved, setShowRemoved] = useState(false)
   const [query, setQuery] = useState('')
   const [stateFilter, setStateFilter] = useState('')
@@ -243,11 +245,47 @@ function App() {
               <SettingsPanel />
             </div>
           ) : selectedView ? (
-            <ExecConsole
-              key={selectedView.id}
-              sandboxId={selectedView.id}
-              sandboxName={selectedView.name || selectedView.id}
-            />
+            <>
+              <div className="mode-bar">
+                <div className="mode-switch" role="tablist" aria-label="Interaction mode">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={interactionMode === 'console'}
+                    className={
+                      'mode-btn' + (interactionMode === 'console' ? ' mode-btn-active' : '')
+                    }
+                    onClick={() => setInteractionMode('console')}
+                  >
+                    Console
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={interactionMode === 'terminal'}
+                    className={
+                      'mode-btn' + (interactionMode === 'terminal' ? ' mode-btn-active' : '')
+                    }
+                    onClick={() => setInteractionMode('terminal')}
+                  >
+                    Terminal
+                  </button>
+                </div>
+              </div>
+              {interactionMode === 'console' ? (
+                <ExecConsole
+                  key={selectedView.id}
+                  sandboxId={selectedView.id}
+                  sandboxName={selectedView.name || selectedView.id}
+                />
+              ) : (
+                <TerminalView
+                  key={selectedView.id}
+                  sandboxId={selectedView.id}
+                  sandboxName={selectedView.name || selectedView.id}
+                />
+              )}
+            </>
           ) : (
             state && (
               <div className="content-empty muted">

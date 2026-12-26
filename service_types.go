@@ -66,6 +66,21 @@ type ExecResult struct {
 	ExitCode int    `json:"exitCode"`
 }
 
+// TerminalOutputEvent streams a chunk of raw PTY bytes (base64-encoded so
+// split UTF-8 sequences survive JSON transport intact) to the xterm frontend.
+type TerminalOutputEvent struct {
+	SessionID string `json:"sessionId"`
+	Data      string `json:"data"`
+}
+
+// TerminalExitEvent notifies the frontend that an interactive terminal session
+// has ended.
+type TerminalExitEvent struct {
+	SessionID string `json:"sessionId"`
+	ExitCode  int    `json:"exitCode"`
+	Error     string `json:"error"`
+}
+
 // SSHInfo carries the SSH attach command for a sprite plus remediation state
 // for the registered SSH key.
 type SSHInfo struct {

@@ -13,6 +13,8 @@ declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
             "sandboxes:changed": main$0.DashboardState;
+            "terminal:exit": main$0.TerminalExitEvent;
+            "terminal:output": main$0.TerminalOutputEvent;
         }
     }
 }

@@ -13,3 +13,13 @@ import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
  */
 export const SandboxesChanged = "sandboxes:changed";
 
+/**
+ * Name of the custom event "terminal:exit".
+ */
+export const TerminalExit = "terminal:exit";
+
+/**
+ * Name of the custom event "terminal:output".
+ */
+export const TerminalOutput = "terminal:output";
+
