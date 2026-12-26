@@ -59,6 +59,29 @@ export interface Health {
 }
 
 /**
+ * PiConfigView holds the Pi provider/model overrides and default selection
+ * written to /home/sprite/.pi/agent/{models,settings}.json.
+ */
+export interface PiConfigView {
+    "defaultProvider": string;
+    "defaultModel": string;
+    "providers": PiProviderView[] | null;
+}
+
+/**
+ * PiProviderView is one provider entry configured for Pi's models.json.
+ * When Name is "sprites-openrouter" and BaseURL is empty, the Sprites
+ * OpenRouter connector gateway URL is resolved automatically on injection.
+ */
+export interface PiProviderView {
+    "name": string;
+    "baseUrl": string;
+    "api": string;
+    "apiKey": string;
+    "models": string[] | null;
+}
+
+/**
  * SSHInfo carries the SSH attach command for a sprite plus remediation state
  * for the registered SSH key.
  */

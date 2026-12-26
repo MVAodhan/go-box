@@ -81,6 +81,25 @@ type TerminalExitEvent struct {
 	Error     string `json:"error"`
 }
 
+// PiProviderView is one provider entry configured for Pi's models.json.
+// When Name is "sprites-openrouter" and BaseURL is empty, the Sprites
+// OpenRouter connector gateway URL is resolved automatically on injection.
+type PiProviderView struct {
+	Name    string   `json:"name"`
+	BaseURL string   `json:"baseUrl"`
+	API     string   `json:"api"`
+	APIKey  string   `json:"apiKey"`
+	Models  []string `json:"models"`
+}
+
+// PiConfigView holds the Pi provider/model overrides and default selection
+// written to /home/sprite/.pi/agent/{models,settings}.json.
+type PiConfigView struct {
+	DefaultProvider string           `json:"defaultProvider"`
+	DefaultModel    string           `json:"defaultModel"`
+	Providers       []PiProviderView `json:"providers"`
+}
+
 // SSHInfo carries the SSH attach command for a sprite plus remediation state
 // for the registered SSH key.
 type SSHInfo struct {

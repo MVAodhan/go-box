@@ -242,7 +242,7 @@ function App() {
 
           {showConfig ? (
             <div className="content-scroll">
-              <SettingsPanel />
+              <SettingsPanel sandboxes={sandboxes} selectedSandboxId={selected} />
             </div>
           ) : selectedView ? (
             <>

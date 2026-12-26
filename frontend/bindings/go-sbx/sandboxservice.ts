@@ -17,6 +17,14 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as $models from "./models.js";
 
 /**
+ * ApplyPiConfig writes the currently saved Pi models.json and settings.json
+ * into an existing sandbox.
+ */
+export function ApplyPiConfig(id: string): $CancellablePromise<void> {
+    return $Call.ByID(1139215755, id);
+}
+
+/**
  * ClearSpritesToken removes the stored token from the macOS keychain.
  */
 export function ClearSpritesToken(): $CancellablePromise<void> {
@@ -71,6 +79,14 @@ export function ExposePort(id: string, req: $models.ExposePortRequest): $Cancell
 }
 
 /**
+ * GetPiConfig returns the active Pi providers and models configuration (saved
+ * override if set, otherwise the built-in defaults).
+ */
+export function GetPiConfig(): $CancellablePromise<$models.PiConfigView> {
+    return $Call.ByID(470335743);
+}
+
+/**
  * KeyStored reports whether a Sprites token exists in the macOS keychain.
  */
 export function KeyStored(): $CancellablePromise<boolean> {
@@ -85,12 +101,28 @@ export function OpenTerminal(id: string): $CancellablePromise<void> {
 }
 
 /**
+ * ResetPiConfig clears any saved Pi override and returns the built-in defaults.
+ */
+export function ResetPiConfig(): $CancellablePromise<$models.PiConfigView> {
+    return $Call.ByID(1824228304);
+}
+
+/**
  * SSHInfo returns the attach command for a sprite and whether the SSH private
  * key is missing, so the UI can show remediation hints. The command is only
  * buildable once the organization slug has been learned from the API.
  */
 export function SSHInfo(id: string): $CancellablePromise<$models.SSHInfo> {
     return $Call.ByID(1794300104, id);
+}
+
+/**
+ * SavePiConfig validates and persists the Pi providers/models override. New
+ * sandboxes pick it up automatically; existing sandboxes can be updated via
+ * ApplyPiConfig.
+ */
+export function SavePiConfig(cfg: $models.PiConfigView): $CancellablePromise<void> {
+    return $Call.ByID(315125294, cfg);
 }
 
 /**

@@ -831,6 +831,38 @@ body {
     display: none;
 }
 
+/* Pi models panel inside Configuration. */
+.pi-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.pi-inject {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+.pi-inject-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-top: 8px;
+}
+
+.pi-inject-row select {
+    flex: 1;
+    min-width: 0;
+    background: #1a1f2e;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--fg);
+    padding: 7px 10px;
+    font-size: 0.85rem;
+    height: 34px;
+}
+
 .detail-grid {
     display: grid;
     grid-template-columns: 140px 1fr;

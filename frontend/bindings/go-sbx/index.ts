@@ -12,6 +12,8 @@ export type {
     ExecResult,
     ExposePortRequest,
     Health,
+    PiConfigView,
+    PiProviderView,
     SSHInfo,
     SandboxView,
     TerminalExitEvent,
