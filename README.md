@@ -1,115 +1,75 @@
 # Go Box
 
-A desktop app for orchestrating **cloud sandboxes on [Fly Sprites](https://fly.io/sprites/)**
-— built with [Wails v3](https://wails.io/) (Go backend + React/TypeScript frontend) and
-SQLite (`mattn/go-sqlite3`) for the app-side cache.
+A lightweight macOS desktop app for spinning up and working in **cloud sandboxes on [Fly Sprites](https://fly.io/sprites/)** — with a built-in live terminal, one-shot command console, instant port previews, and zero-key OpenRouter setup for [Pi](https://github.com/badlogic/pi-mono).
 
-There are **no local sandboxes**: every sandbox runs as a persistent, hardware-isolated
-Linux VM (a *Sprite*) on Fly.io, controlled through the official Go SDK
-[`github.com/superfly/sprites-go/v2`](https://github.com/superfly/sprites-go).
+![Go Box — live terminal and sandbox sidebar](./docs/terminal.png)
 
-> **Status:** deliberately minimal — the app currently lets you **create a sandbox**,
-> **open it in a terminal over SSH**, **delete a sandbox** (behind a typed-ID
-> confirmation), and **expose a port** so the box's URL serves an app running inside
-> it. Snapshots/checkpoints, logs, start/stop, metadata, and
-> activity history were trimmed back so the core flow stays small and reviewable;
-> they can be re-added incrementally. The SQLite schema (migrations 0001–0003) still
-> carries tables for those features, so re-wiring them later is mostly service/UI work.
-> See [plan.md](plan.md).
+Every sandbox runs as a persistent, hardware-isolated Linux VM (*Sprite*) on Fly.io via the official Go SDK ([`sprites-go/v2`](https://github.com/superfly/sprites-go)). Built with [Wails v3](https://wails.io/), Go, React 19, Tailwind CSS v4, xterm.js, and SQLite.
 
-## Features
+## What it does
 
-- **Dashboard:** live list of cloud boxes (status badges: `running`, `warm`, `suspended`,
-  `cold`, `error`, `deleting`, plus image, size, and last seen), name search, a state
-  filter, and a removed-boxes toggle.
-- **Create:** provision a box (name, optional OCI image, vCPU/RAM/disk, keep-awake).
-  Sprites sleep when idle and wake on the next request; `keep awake` disables idle
-  sleeping.
-- **Delete:** destroy a box and its filesystem from the detail panel, behind a
-  typed-ID confirmation so the irreversible deletion is deliberate.
-- **SSH handoff:** open a Terminal window connected via
-  `ssh <name>--default--<org>@sprites.dev` (your own SSH key) or copy the SSH command.
-- **App URL:** when a box serves an app, its public URL — which Sprites proxies to
-  the box's HTTP service — is shown in the detail panel with a copy button, so you
-  can open it in your own browser.
-- **Expose a port:** point the box's URL at a port inside the box so it serves the app
-  running there. Leave the command blank to route to a server that's already running,
-  or give one and Sprites runs and supervises it.
-- **Environment health:** startup probe reports a missing or invalid `SPRITES_TOKEN`
-  with remediation hints instead of failing silently.
+- **Built-in Terminal & Console:** switch between a full interactive **Terminal** (xterm.js over Sprites TTY WebSocket exec sessions with auto-fit resize) and a chat-style **Console** for quick one-shot commands — no external terminal required.
+- **Create & manage cloud sandboxes:** provision Sprites with custom OCI images, vCPU / RAM / disk sizing, and optional keep-awake; search and filter by name or state (`running`, `warm`, `suspended`, `cold`, `error`, `deleting`), or delete behind a typed-ID confirmation.
+- **Expose a port & preview:** point a sandbox's HTTP service at any internal port (optionally launching a command), make it public by default, and automatically open the live app in a resizable preview window.
+- **Pi agent model management:** automatically configures `/home/sprite/.pi/agent/{models,settings}.json` through your organization's Fly Sprites **OpenRouter connector** (the sandbox never holds an API key — just enable the OpenRouter connection once in the Fly Sprites dashboard). Customize the models list and default model in Configuration, or inject updates into existing sandboxes on demand.
+- **SSH handoff:** still want your native terminal? Open `Terminal.app` directly or copy the `ssh <name>--default--<org>@sprites.dev` command from the right-hand details drawer.
+- **macOS Keychain token storage:** store your Sprites organization token in the macOS Keychain from the in-app Configuration view (or export `SPRITES_TOKEN` in your environment). Tokens are never written to SQLite.
 
-## Prerequisites
+## Quick start
 
-### Using the app
-1. Create a **Sprites organization token** in the Fly.io dashboard at
-   `fly.io/dashboard/<org>/sprites/tokens` (your organization must be on Sprites 2).
-2. Export `SPRITES_TOKEN=…` in your environment. Tokens are never stored in SQLite.
-   **Packaged macOS apps do not inherit shell exports** — GUI launches receive their
-   environment from launchd, so a Finder/Dock launch sees no token and shows the
-   "Environment not ready" banner. Either run the executable inside the `.app` bundle
-   from a terminal that has the variable exported, or make it session-wide with
-   `launchctl setenv SPRITES_TOKEN '…'` (clear later with `launchctl unsetenv`).
-   Alternatively, **store the token once via Settings → Sprites token** (saved in the
-   macOS keychain; packaged apps read it at startup however they are launched). The
-   environment variable still takes precedence when set.
-3. **Set up an SSH key** for interactive terminal access: Sprites SSH uses your own key
-   (`~/.ssh/id_ed25519` etc.). The first connection with a new key prints a code and URL
-   to approve it for your organization. The app connects with:
-   ```sh
-   ssh <name>--default--<org>@sprites.dev
-   ```
+### 1. Prerequisites
 
-### Development prerequisites
+- A Fly.io organization on **Sprites 2** and an organization token from `fly.io/dashboard/<org>/sprites/tokens`
+- **Go 1.26+** and a C compiler (`clang`, required by `mattn/go-sqlite3`)
+- **Wails v3 CLI** (`wails3` v3.1+)
+- **Node.js** + `npm` / `pnpm`
 
-| Requirement | Notes |
-| --- | --- |
-| Go 1.26+ | Developed against Go 1.27 (darwin/arm64) |
-| Wails v3 CLI (`wails3`) | Developed against v3.1.0; note the bare `wails` command may be v2 |
-| Node + npm | Frontend toolchain (Vite, TypeScript, React) |
-| C compiler (clang) | `mattn/go-sqlite3` requires CGO |
-
-## Getting started
+### 2. Run in development
 
 ```sh
-# Fetch the Sprites SDK and sync dependencies (first time / after go.mod changes)
+# Install Go dependencies
 go mod tidy
 
-# Development (hot reload)
-wails3 dev
+# Install frontend dependencies
+cd frontend && npm install && cd ..
 
-# Production build → bin/
+# Launch with hot reload
+wails3 dev
+```
+
+### 3. Build a production binary
+
+```sh
 wails3 build
 ```
 
-## Project layout
+Output is written to `bin/`.
+
+### 4. Configure your token & OpenRouter connector
+
+- **Sprites token:** Open the **Configuration** panel (gear icon in the top-right of the sidebar) and save your Sprites organization token to the macOS Keychain — or export `SPRITES_TOKEN` before launching from a terminal. (Packaged macOS `.app` launches don't inherit shell exports, so Keychain storage is recommended.)
+- **Zero-config AI models in Pi:** To use AI models through Pi with zero API keys inside your sandboxes, enable the **OpenRouter** connection in your Fly Sprites dashboard (`Connectors`). Go Box automatically resolves your organization's OpenRouter connector gateway when provisioning or updating sandboxes.
+- *(Optional)* **Native SSH handoff:** For `Open terminal`, ensure you have an SSH key (`~/.ssh/id_ed25519`, etc.) approved for your Fly organization.
+
+## Architecture
 
 ```
-main.go                  # app wiring, sqlite3 driver, service registration
-service_types.go         # DTOs shared with frontend (DashboardState, SandboxView, …)
-service_dashboard.go     # Dashboard, polling reconcile loop, publish()
-service_lifecycle.go     # Create + name/resource validation
-service_meta.go          # SSH handoff + Sprites token keychain
+main.go                     # Wails v3 app wiring, SQLite store, window setup
+service_dashboard.go        # Background polling reconcile loop & Wails events
+service_lifecycle.go        # Sandbox creation & deletion
+service_exec.go             # One-shot exec & interactive TTY WebSocket proxy
+service_port.go             # Port exposure & resizable preview window launcher
+service_meta.go             # Keychain token & SSH handoff
+pi_config.go                # Pi models.json / settings.json overrides & injection
+service_types.go            # Shared frontend DTOs & event payloads
 internal/
-├── sprites/             # thin adapter over the Sprites Go SDK (SDK v2)
-│   ├── client.go        # config, token resolution, org-slug cache
-│   ├── types.go         # app-facing Sprite type
-│   ├── list.go          # List, Get
-│   ├── lifecycle.go     # Create
-│   └── errors.go        # classified errors (missing-token, unauthorized, …)
-├── store/               # SQLite persistence (mattn/go-sqlite3, WAL mode)
-│   ├── db.go            # DB path resolution, Open(), forward migration runner
-│   ├── boxes.go         # Reconcile(), Records(), Record()
-│   └── migrations/      # 0001 init, 0002 snapshots, 0003 sprites
-├── keychain/            # macOS keychain for the Sprites token
-└── terminal/            # macOS Terminal.app SSH launcher
-frontend/                # React 18 + TypeScript UI
-docs/samples/            # (stale) captured Upstash Box API JSON samples
-plan.md                  # roadmap, target layout, and reviewer guidelines
-README.md
+├── sprites/                # Adapter over github.com/superfly/sprites-go/v2
+├── store/                  # SQLite cache & settings (WAL mode + embedded migrations)
+├── keychain/               # macOS Keychain integration
+└── terminal/               # macOS Terminal.app SSH launcher
+frontend/                   # React 19, TypeScript, Tailwind CSS v4, shadcn/ui, xterm.js
 ```
 
-## Verification & code review
+## Status
 
-This project uses **manual, user-driven verification — no automated tests**. Code is
-intentionally decomposed into small, single-responsibility files so a human reviewer can
-easily read and verify each change before accepting it. See `plan.md` sections 4 and 7.
+Early initial release (`v0.1`) — focused on the core loop of creating Sprites, working inside them via the built-in terminal/console, previewing exposed ports, and configuring Pi models. Feedback and PRs welcome.
