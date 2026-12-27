@@ -19,7 +19,7 @@ Every sandbox runs as a persistent, hardware-isolated Linux VM (*Sprite*) on Fly
 
 ### 1. Prerequisites
 
-- A Fly.io organization on **Sprites 2** and an organization token from `fly.io/dashboard/<org>/sprites/tokens`
+- **[Fly Sprites](https://docs.fly.io/sprites/) installed and logged in** via the official docs, with a Fly.io organization on **Sprites 2** and an organization token from `fly.io/dashboard/<org>/sprites/tokens`
 - **Go 1.26+** and a C compiler (`clang`, required by `mattn/go-sqlite3`)
 - **Wails v3 CLI** (`wails3` v3.1+)
 - **Node.js** + `npm` / `pnpm`
