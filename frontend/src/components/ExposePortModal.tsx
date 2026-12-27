@@ -14,7 +14,7 @@ interface Props {
 export function ExposePortModal({ id, onClose, onExposed }: Props) {
   const [port, setPort] = useState('')
   const [command, setCommand] = useState('')
-  const [isPublic, setIsPublic] = useState(false)
+  const [isPublic, setIsPublic] = useState(true)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
 

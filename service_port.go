@@ -3,7 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"go-sbx/internal/sprites"
 )
@@ -31,7 +34,55 @@ func (s *SandboxService) ExposePort(id string, req ExposePortRequest) error {
 			return fmt.Errorf("port exposed, but failed to make the URL public: %w", err)
 		}
 	}
+	if boxURL, boxName := s.resolveSandboxURL(ctx, id); boxURL != "" {
+		s.openPreviewWindow(boxName, boxURL)
+	}
 	return nil
+}
+
+// resolveSandboxURL returns the sprite's public URL and display name, checking
+// the latest dashboard snapshot first and falling back to a direct API fetch.
+func (s *SandboxService) resolveSandboxURL(ctx context.Context, id string) (string, string) {
+	s.snapMu.Lock()
+	for _, sb := range s.snap.Sandboxes {
+		if sb.ID == id && sb.URL != "" {
+			name := sb.Name
+			if name == "" {
+				name = sb.ID
+			}
+			s.snapMu.Unlock()
+			return sb.URL, name
+		}
+	}
+	s.snapMu.Unlock()
+
+	sp, err := s.client.Get(ctx, id)
+	if err != nil || sp == nil || sp.URL == "" {
+		return "", id
+	}
+	name := sp.Name
+	if name == "" {
+		name = sp.ID
+	}
+	return sp.URL, name
+}
+
+// openPreviewWindow opens a second resizable Wails window hosting an iframe
+// pointed at the exposed sandbox URL.
+func (s *SandboxService) openPreviewWindow(title, targetURL string) {
+	s.mu.Lock()
+	app := s.app
+	s.mu.Unlock()
+	if app == nil || targetURL == "" {
+		return
+	}
+	app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            title,
+		Width:            1200,
+		Height:           800,
+		BackgroundColour: application.NewRGB(6, 7, 15),
+		URL:              "/?preview=" + url.QueryEscape(targetURL),
+	})
 }
 
 // ServingPort returns the port the box's public URL serves — the port of its

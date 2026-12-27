@@ -863,6 +863,40 @@ body {
     height: 34px;
 }
 
+/* Fullscreen preview window hosting an exposed sandbox URL. */
+.preview-window {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    background: var(--bg);
+}
+
+.preview-frame {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+}
+
+.preview-reload {
+    position: fixed;
+    right: 12px;
+    bottom: 12px;
+    z-index: 10;
+    background: rgba(20, 22, 30, 0.85);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--muted);
+    padding: 5px 10px;
+    font-size: 0.78rem;
+    cursor: pointer;
+}
+
+.preview-reload:hover {
+    color: var(--fg);
+    border-color: var(--fg);
+}
+
 .detail-grid {
     display: grid;
     grid-template-columns: 140px 1fr;
